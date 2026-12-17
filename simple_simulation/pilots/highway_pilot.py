@@ -24,11 +24,11 @@ class HighwayPilot(Pilot):
     def __init__(self, dt: float = 0.1, ego_id: str | int = "ego") -> None:
         super().__init__(dt, ego_id)
 
-        self._mpc_controller = MpcController(self._dt, silent=True)
         self._acc = AdaptiveCruiseControl()
         self._aeb = EmergencyBraking(self._dt)
-        self._lane_change_assist = LaneChangeAssist(
-            self._dt, self._mpc_controller.n_horizon
+        self._lane_change_assist = LaneChangeAssist(self._dt, MpcController.N_HORIZON)
+        self._mpc_controller = MpcController(
+            self._dt, min_timegap=self._acc.MIN_TIMEGAP, min_gap=self._acc.MIN_GAP
         )
 
         self._road = None
@@ -69,22 +69,10 @@ class HighwayPilot(Pilot):
                 situation.lanelet_id,
                 ego_s,
                 target.velocity * self._dt,
-                self._mpc_controller.n_horizon,
+                MpcController.N_HORIZON,
             )
 
-        # The MPC controller expects -1 without a lead
-        lead_gap, lead_v, thw = -1.0, -1.0, -1.0
-        if target.lead is not None:
-            lead_gap, lead_v, thw = target.lead.gap, target.lead.v, situation.thw
-
-        delta_v, a = self._mpc_controller.make_step(
-            [ego["x"], ego["y"], ego["delta"], ego["v"], ego["theta"], lead_gap],
-            path.points,
-            path.headings,
-            target.velocity,
-            lead_gap,
-            lead_v,
-        )
+        delta_v, a = self._mpc_controller.make_step(ego, path, target)
 
         if emergency_a is not None:
             a = emergency_a
@@ -93,7 +81,8 @@ class HighwayPilot(Pilot):
         if ego["v"] <= 0.1 and a < 0:
             a = 0.0
 
-        mpc_prediction = self._mpc_controller.latest_prediction_buffer_entry
+        errors = self._mpc_controller.errors
+        has_lead = target.lead is not None
         self._monitor(
             **{f"ego_{name}": ego[name] for name in ("x", "y", "delta", "v", "theta")},
             delta_v=delta_v,
@@ -102,12 +91,13 @@ class HighwayPilot(Pilot):
             ref_y=path.points[0, 1],
             ref_theta=path.headings[0],
             ref_velocity=target.velocity,
-            timegap_control_active=target.lead is not None,
-            lead_v=lead_v,
+            timegap_control_active=has_lead,
+            lead_v=target.lead.v if has_lead else -1.0,
             min_timegap=self._acc.min_timegap(ego["v"]),
-            thw=thw,
+            thw=situation.thw if has_lead else -1.0,
             aeb_active=emergency_a is not None,
-            **{k: mpc_prediction[k][0] for k in ("cte", "dtheta", "dv", "dthw")},
+            cte=abs(errors["cte"][0]),
+            **{name: errors[name][0] for name in ("dtheta", "dv", "dthw")},
         )
 
         return delta_v, a
