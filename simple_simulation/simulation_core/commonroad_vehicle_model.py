@@ -114,7 +114,9 @@ class CommonRoadVehicleModel(VehicleDynamicsObject):
 
         new_internal_state = self._simulate(t0, t1, delta_v, a)
 
-        state_dict = dict(zip(self._internal_state_names, new_internal_state))
+        state_dict = dict(
+            zip(self._internal_state_names, new_internal_state, strict=False)
+        )
         new_state = VehicleState(**state_dict)
         self._state_list.append(new_state)
 
