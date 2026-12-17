@@ -15,14 +15,24 @@ REFERENCE_DIR = DATA_DIR / "regression"
 
 STATE_KEYS = ("x", "y", "delta", "v", "theta")
 
+# Name -> scenario and configuration
 CASES = {
-    name: DATA_DIR / "challenger_a" / f"{name}.json"
+    name: (DATA_DIR / "challenger_a" / f"{name}.json", None)
     for name in ("a0", "a1", "a2", "a3", "a4", "a5", "standstill")
+} | {
+    "highway": (
+        DATA_DIR / "simulation_config" / "highway.json",
+        {
+            "termination_criteria": {"collision": False, "off_road": False},
+            "objects": {"specific_objects": {"1": {"dynamics_model": "ks"}}},
+        },
+    )
 }
 
 
 def run_case(name: str) -> dict:
-    result = SingleSimulationManager(CASES[name]).simulate()
+    scenario, config = CASES[name]
+    result = SingleSimulationManager(scenario, config).simulate()
 
     return {
         "termination_reason": result["termination_reason"],

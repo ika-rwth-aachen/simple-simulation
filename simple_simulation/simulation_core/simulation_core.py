@@ -20,7 +20,7 @@ from commonroad_dc.collision.trajectory_queries.trajectory_queries import (
 from loguru import logger
 from simple_scenario import Scenario
 
-from simple_simulation.simulation_core.configuration import SimulationCoreConfiguration
+from simple_simulation.configuration import EGO_ID, TRAJECTORY_MODEL, Configuration
 
 from .commonroad_vehicle_model import CommonRoadVehicleModel
 from .situation_renderer import SituationRenderer
@@ -30,6 +30,9 @@ from .vehicle_state import VehicleState
 
 if TYPE_CHECKING:
     from commonroad.scenario.obstacle import DynamicObstacle
+    from commonroad.scenario.state import State
+
+    from simple_simulation.configuration import Actor
 
     from .vehicle_dynamics_object import VehicleDynamicsObject
 
@@ -42,7 +45,7 @@ class SimulationCore:
     def __init__(
         self,
         scenario_or_config: str | Path | dict | Scenario,
-        configuration: SimulationCoreConfiguration | None = None,
+        configuration: Configuration | None = None,
         live_plot: bool = False,
         write_video_path: str | None = None,
         write_video_fps: float = 40.0,
@@ -59,9 +62,7 @@ class SimulationCore:
         self._scenario_or_config = scenario_or_config
 
         self._configuration = (
-            configuration
-            if configuration is not None
-            else SimulationCoreConfiguration()
+            configuration if configuration is not None else Configuration()
         )
 
         # Lazy loading to allow initialization of many SimulationCores before starting the simulation.
@@ -72,6 +73,10 @@ class SimulationCore:
 
         self._time_step = None
         self._termination_status = None
+
+        # Object vehicles by their vehicle_id in the scenario
+        self._dynamic_obstacles = None
+        self._actors = None
 
         # Vehicle Dynamic Simulators
         self._vehicle_dynamics_objects = None
@@ -104,6 +109,11 @@ class SimulationCore:
     def observation_list(self) -> list:
         return deepcopy(self._obs_list)
 
+    @property
+    def actors(self) -> dict[str | int, Actor]:
+        """The actor of every vehicle, available after reset()."""
+        return dict(self._actors)
+
     def reset(self, visualize: bool = False) -> dict:
         if self._verbose:
             logger.info("{}Reset {}", self._get_job_str(), self.__class__.__name__)
@@ -131,6 +141,15 @@ class SimulationCore:
         self._time_step = 0
         self._dt = self._scenario.dt
 
+        # Both lists have the same order
+        self._dynamic_obstacles = {
+            vehicle.id: dynamic_obstacle
+            for vehicle, dynamic_obstacle in zip(
+                simple_scenario.vehicles, self._scenario.dynamic_obstacles, strict=True
+            )
+        }
+        self._actors = self._configuration.actors(self._dynamic_obstacles)
+
         # Init all vehicle simulators
         self._vehicle_dynamics_objects = self._create_vehicle_dynamics_objects()
 
@@ -144,7 +163,19 @@ class SimulationCore:
 
         return obs
 
-    def step(self, actions: dict) -> tuple[np.ndarray, float, bool, dict]:
+    def step(
+        self, actions: dict[str | int, tuple[float, float]]
+    ) -> tuple[dict, None, bool, dict]:
+        """
+        Advance all vehicles by one time step.
+
+        actions: Steering rate and acceleration of every driven vehicle.
+        """
+        driven_ids = {do_id for do_id, a in self._actors.items() if a.is_driven}
+        if set(actions) != driven_ids:
+            msg = f"Expected actions for {driven_ids}, got actions for {set(actions)}"
+            raise ValueError(msg)
+
         if self._verbose:
             logger.info(
                 "{}Step {} (time step: {} -> {})",
@@ -157,8 +188,8 @@ class SimulationCore:
         self._action_list.append(actions)
 
         # Actual update to states
-        for do_id, action in actions.items():
-            self._vehicle_dynamics_objects[do_id].step(action[0], action[1])
+        for do_id, vehicle_dynamics_object in self._vehicle_dynamics_objects.items():
+            vehicle_dynamics_object.step(*actions.get(do_id, ()))
 
         self._time_step += 1
 
@@ -175,121 +206,59 @@ class SimulationCore:
 
         return obs, reward, done, info
 
-    def _create_ego_vehicle_dynamics_object(self) -> VehicleDynamicsObject:
-        """Create dynamics object for ego vehicle."""
-        if self._verbose:
-            logger.info("Create vehicle dynamics object for ego")
-
-        ego_state = self._planning_problem.initial_state
-        initial_ego_state = VehicleState(
-            x=ego_state.position[0],
-            y=ego_state.position[1],
-            delta=0.0,
-            v=ego_state.velocity,
-            theta=ego_state.orientation,
-        )
-
-        dynamics_model = self._configuration.ego.get("dynamics_model")
-
-        if dynamics_model == "cr":
-            return CommonRoadVehicleModel(self._time_step, initial_ego_state, self._dt)
-        if dynamics_model == "traj":
-            other_states = [
-                VehicleState(
-                    x=s.position[0],
-                    y=s.position[1],
-                    delta=0.0,
-                    v=s.velocity,
-                    theta=s.orientation,
-                )
-                for s in self._planning_problem.initial_state_prediction.trajectory.state_list
-            ]
-
-            return TrajectoryVehicleModel(
-                self._time_step,
-                initial_ego_state,
-                self._dt,
-                state_list_after_initial_step=other_states,
-            )
-        msg = "Unknown dynamics model for ego vehicle"
-        raise Exception(msg)
-
-    def _create_object_vehicle_dynamics_object(
-        self, dobj: DynamicObstacle
-    ) -> VehicleDynamicsObject:
-        """Create dynamics object for a single object vehicle."""
-        if self._verbose:
-            logger.info(
-                "Create vehicle dynamics objects for object vehicle: {}",
-                dobj.obstacle_id,
-            )
-
-        initial_object_vehicle_state = VehicleState(
-            x=dobj.initial_state.position[0],
-            y=dobj.initial_state.position[1],
-            delta=0.0,
-            v=dobj.initial_state.velocity,
-            theta=dobj.initial_state.orientation,
-        )
-
-        # Determine dynamics model
-        if str(dobj.obstacle_id) in self._configuration.objects.get(
-            "specific_objects", {}
-        ):
-            dynamics_model = self._configuration.objects["specific_objects"][
-                str(dobj.obstacle_id)
-            ].get("dynamics_model", "traj")
-        else:
-            dynamics_model = self._configuration.objects.get(
-                "default_dynamics_model", "traj"
-            )
-
-        if dynamics_model == "cr":
-            return CommonRoadVehicleModel(
-                self._time_step, initial_object_vehicle_state, self._dt
-            )
-        if dynamics_model == "traj":
-            other_states = [
-                VehicleState(
-                    x=s.position[0],
-                    y=s.position[1],
-                    delta=0.0,
-                    v=s.velocity,
-                    theta=s.orientation,
-                )
-                for s in dobj.prediction.trajectory.state_list
-            ]
-
-            return TrajectoryVehicleModel(
-                self._time_step,
-                initial_object_vehicle_state,
-                self._dt,
-                state_list_after_initial_step=other_states,
-            )
-        msg = f"Unknown dynamics model for object vehicle {dobj.obstacle_id}"
-        raise Exception(msg)
-
     def _create_vehicle_dynamics_objects(
         self,
     ) -> dict[str | int, VehicleDynamicsObject]:
         if self._verbose:
             logger.info("Create vehicle dynamics objects")
 
-        vehicle_dynamics_objects = {}
+        initial_states = {EGO_ID: self._planning_problem.initial_state} | {
+            vehicle_id: dynamic_obstacle.initial_state
+            for vehicle_id, dynamic_obstacle in self._dynamic_obstacles.items()
+        }
 
-        # Ego vehicle
-        vehicle_dynamics_objects["ego"] = self._create_ego_vehicle_dynamics_object()
+        return {
+            vehicle_id: self._create_vehicle_dynamics_object(
+                actor,
+                initial_states[vehicle_id],
+                self._dynamic_obstacles.get(vehicle_id),
+            )
+            for vehicle_id, actor in self._actors.items()
+        }
 
-        # Object vehicles
-        if self._verbose:
-            logger.info("Create vehicle dynamics objects for object vehicles")
-
-        for dobj in self._scenario.dynamic_obstacles:
-            vehicle_dynamics_objects[dobj.obstacle_id] = (
-                self._create_object_vehicle_dynamics_object(dobj)
+    def _create_vehicle_dynamics_object(
+        self,
+        actor: Actor,
+        initial_state: State,
+        dynamic_obstacle: DynamicObstacle | None,
+    ) -> VehicleDynamicsObject:
+        if actor.dynamics_model == TRAJECTORY_MODEL:
+            return TrajectoryVehicleModel(
+                self._time_step,
+                self._to_vehicle_state(initial_state),
+                self._dt,
+                state_list_after_initial_step=[
+                    self._to_vehicle_state(state)
+                    for state in dynamic_obstacle.prediction.trajectory.state_list
+                ],
             )
 
-        return vehicle_dynamics_objects
+        return CommonRoadVehicleModel(
+            self._time_step,
+            self._to_vehicle_state(initial_state),
+            self._dt,
+            vehicle_dynamics_model_name=actor.dynamics_model,
+        )
+
+    @staticmethod
+    def _to_vehicle_state(state: State) -> VehicleState:
+        return VehicleState(
+            x=state.position[0],
+            y=state.position[1],
+            delta=0.0,
+            v=state.velocity,
+            theta=state.orientation,
+        )
 
     def _observe(self) -> dict:
         lanelet_map = None
@@ -358,15 +327,12 @@ class SimulationCore:
         done = False
 
         # Offroad check
-        if (
-            self._configuration.termination_criteria.get("off_road")
-            and self._time_step == 0
-        ):
+        if self._configuration.termination_criteria.off_road and self._time_step == 0:
             self._termination_status.is_offroad = not obb_enclosure_polygons_static(
                 self._road_inclusion_polygon_group, self._ego_vehicle_collision_object
             )
 
-        if self._configuration.termination_criteria.get("off_road"):
+        if self._configuration.termination_criteria.off_road:
             self._termination_status.is_offroad = (
                 self._termination_status.is_offroad
                 or self._road_boundary_collision_object.collide(
@@ -375,7 +341,7 @@ class SimulationCore:
             )
 
         # Collision check
-        if self._configuration.termination_criteria.get("collision"):
+        if self._configuration.termination_criteria.collision:
             for do_id, collision_obj in self._object_vehicle_collision_objects.items():
                 is_collision_with_this_obj = self._ego_vehicle_collision_object.collide(
                     collision_obj
@@ -399,11 +365,10 @@ class SimulationCore:
             - 1
         )
 
-        if self._configuration.termination_criteria.get("timeout"):
-            self._termination_status.is_time_out = self._time_step >= max_time
+        self._termination_status.is_time_out = self._time_step >= max_time
 
         # Goal reached check
-        if self._configuration.termination_criteria.get("goal_reached"):
+        if self._configuration.termination_criteria.goal_reached:
             self._termination_status.is_goal_reached = (
                 self._ego_vehicle_collision_object.collide(
                     self._goal_region_collision_object
@@ -411,7 +376,7 @@ class SimulationCore:
             )
 
         # Standstill check
-        if self._configuration.termination_criteria.get("standstill"):
+        if self._configuration.termination_criteria.standstill:
             self._termination_status.is_standstill = self._vehicle_dynamics_objects[
                 "ego"
             ].state.v < (1 / 3.6)

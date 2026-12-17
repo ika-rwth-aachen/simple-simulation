@@ -28,11 +28,9 @@ class HighwayPilot(Pilot):
     def __init__(
         self, dt: float = 0.1, ego_id: str | int = "ego", silent: bool = True
     ) -> None:
-        super().__init__()
+        super().__init__(dt, ego_id)
 
         # General settings
-        self._dt = dt
-        self._ego_id = ego_id
         self._silent = silent
 
         # ACC
@@ -71,7 +69,7 @@ class HighwayPilot(Pilot):
     def additional_monitoring_values(self) -> dict:
         return deepcopy(self._additional_monitoring_values)
 
-    def step(self, observation: dict, **kwargs) -> tuple[float, float]:  # noqa: ARG002, PLR0912
+    def step(self, observation: dict) -> tuple[float, float]:  # noqa: PLR0912
         # Assumption: Map will never change in one simulation run. Thus, the lanelet wrapper is only set once.
         if self._lanelet_wrapper is None:
             self._lanelet_wrapper = LaneletNetworkWrapper(

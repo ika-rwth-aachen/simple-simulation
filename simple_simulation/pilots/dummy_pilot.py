@@ -5,11 +5,8 @@ from .pilot import Pilot
 
 class DummyPilot(Pilot):
     """
-    Pilot for TrajectoryVehicleModel.
+    Neither steers nor accelerates.
     """
 
-    def step(self, *args, **kwargs) -> tuple[float, float]:  # noqa: ARG002
-        """
-        Return value has no effect in the simulation core.
-        """
+    def step(self, observation: dict) -> tuple[float, float]:  # noqa: ARG002
         return (0.0, 0.0)
