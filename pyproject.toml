@@ -61,7 +61,6 @@ packages = [
     "simple_simulation.pilots",
     "simple_simulation.recording",
     "simple_simulation.simulation_core",
-    "simple_simulation.simulation_manager",
 ]
 
 [tool.pytest.ini_options]

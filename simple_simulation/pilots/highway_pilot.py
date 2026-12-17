@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import matplotlib.pyplot as plt
 import numpy as np
 
-from copy import deepcopy
 from loguru import logger
 from typing import TYPE_CHECKING
 
@@ -13,7 +11,6 @@ from .mpc_controller import MpcController
 from .pilot import Pilot
 
 if TYPE_CHECKING:
-    from pathlib import Path
     from simple_scenario.lanelet_network_wrapper.neighbour_lanes import NeighbourLanes
     from simple_scenario.lanelet_network_wrapper.surrounding_vehicles import (
         SurroundingVehicles,
@@ -63,11 +60,11 @@ class HighwayPilot(Pilot):
         self._mpc_controller = MpcController(self._dt, silent=True)
 
         # Monitoring
-        self._additional_monitoring_values = {}
+        self._monitoring = {}
 
     @property
-    def additional_monitoring_values(self) -> dict:
-        return deepcopy(self._additional_monitoring_values)
+    def monitoring(self) -> dict[str, np.ndarray]:
+        return {name: np.array(values) for name, values in self._monitoring.items()}
 
     def step(self, observation: dict) -> tuple[float, float]:  # noqa: PLR0912
         # Assumption: Map will never change in one simulation run. Thus, the lanelet wrapper is only set once.
@@ -94,11 +91,6 @@ class HighwayPilot(Pilot):
             cur_min_timegap = self._min_dhw_safety / ego_v + self._min_timegap
         else:
             cur_min_timegap = self._min_timegap
-
-        if self._action_list:
-            ego_a = self._action_list[-1][1]
-        else:
-            ego_a = 0.0
 
         other_dynamic_objects = {
             do_id: do_obj
@@ -202,7 +194,6 @@ class HighwayPilot(Pilot):
             lead_vehicle_ref_s - lead_vehicle_length / 2,
             ego_v,
             cur_lead_v,
-            ego_a,
             cur_lead_a,
         )
 
@@ -372,24 +363,26 @@ class HighwayPilot(Pilot):
             a = 0.0  # Don't brake if already (almost) stopped
 
         # -- Monitoring --
-        self._state_list.append(current_state)
-        self._action_list.append([delta_v, a])
-
-        additional_values_to_monitor = {
-            "ref_trajectory": ref_trajectory,
-            "ref_trajectory_theta": ref_trajectory_theta,
-            "ref_velocity": ref_velocity,
-            "timegap_control_active": self._timegap_control_active,
-            "cur_lead_v": cur_lead_v,
-            "cur_min_timegap": cur_min_timegap,
-            "cur_thw": cur_thw,
-            "aeb_active": self._aeb_active,
-        }
-        mpc_prediction_buffer = self._mpc_controller.latest_prediction_buffer_entry
-        for k in ("cte", "dtheta", "dv", "dthw"):
-            additional_values_to_monitor[k] = mpc_prediction_buffer[k][0]
-
-        self._add_to_additional_monitoring_values(additional_values_to_monitor)
+        mpc_prediction = self._mpc_controller.latest_prediction_buffer_entry
+        self._monitor(
+            ego_x=ego_x,
+            ego_y=ego_y,
+            ego_delta=ego_delta,
+            ego_v=ego_v,
+            ego_theta=ego_theta,
+            delta_v=delta_v,
+            a=a,
+            ref_x=ref_trajectory[0, 0],
+            ref_y=ref_trajectory[0, 1],
+            ref_theta=ref_trajectory_theta[0],
+            ref_velocity=ref_velocity,
+            timegap_control_active=self._timegap_control_active,
+            lead_v=cur_lead_v,
+            min_timegap=cur_min_timegap,
+            thw=cur_thw,
+            aeb_active=self._aeb_active,
+            **{k: mpc_prediction[k][0] for k in ("cte", "dtheta", "dv", "dthw")},
+        )
 
         return delta_v, a
 
@@ -400,7 +393,6 @@ class HighwayPilot(Pilot):
         lead_vehicle_rear_bumper_s: float,
         ego_v: float,
         lead_v: float,
-        ego_a: float = 0.0,  # noqa: ARG002
         lead_a: float = 0.0,
     ) -> None:
         if lead_vehicle_present:
@@ -942,235 +934,6 @@ class HighwayPilot(Pilot):
 
         return theta
 
-    def _add_to_additional_monitoring_values(self, current_values: dict) -> None:
-        for k, v in current_values.items():
-            if k not in self._additional_monitoring_values:
-                self._additional_monitoring_values[k] = []
-
-            self._additional_monitoring_values[k].append(v)
-
-    def create_monitor_plots(self, plot_dir: Path, scenario_name: str) -> None:
-        # -- Read monitored values --
-
-        # ADF monitoring
-        states = np.array(self.state_list)
-        actions = np.array(self.action_list)
-        additional_values = self.additional_monitoring_values
-
-        # Simulation monitoring
-
-        # Derive values
-        ref_trajectory = np.array(additional_values["ref_trajectory"])[:, 0, :]
-        ref_trajectory_theta = np.array(additional_values["ref_trajectory_theta"])[:, 0]
-        ref_velocity = np.array(additional_values["ref_velocity"])
-
-        lead_v = np.array(additional_values["cur_lead_v"])
-        timegap_control_active = np.array(additional_values["timegap_control_active"])
-        cur_thw = np.array(additional_values["cur_thw"])
-        cur_min_timegap = np.array(additional_values["cur_min_timegap"])
-
-        aeb_active = np.array(additional_values["aeb_active"])
-
-        cte = np.array(additional_values["cte"])
-        dtheta = np.array(additional_values["dtheta"])
-        dv = np.array(additional_values["dv"])
-        dthw = np.array(additional_values["dthw"])
-
-        ego_x = states[:, 0]
-        ego_y = states[:, 1]
-        ego_delta = states[:, 2]
-        ego_v = states[:, 3]
-        ego_theta = states[:, 4]
-
-        delta_v = actions[:, 0]
-        a = actions[:, 1]
-
-        # Masked values
-        cur_thw_during_timegap_control = np.copy(cur_thw)
-        cur_thw_during_timegap_control[np.logical_not(timegap_control_active)] = np.nan
-
-        ego_v_during_timegap_control = np.copy(ego_v)
-        ego_v_during_timegap_control[np.logical_not(timegap_control_active)] = np.nan
-
-        a_during_timegap_control = np.copy(a)
-        a_during_timegap_control[np.logical_not(timegap_control_active)] = np.nan
-
-        dv_during_velocity_control = np.copy(dv)
-        dv_during_velocity_control[timegap_control_active] = 0.0
-
-        dthw_during_timegap_control = np.copy(dthw)
-        dthw_during_timegap_control[np.logical_not(timegap_control_active)] = 0.0
-
-        # -- Plots --
-        img_ext = "png"
-
-        logger.info("Create plots in {}", plot_dir.absolute())
-
-        # -- Reference plot --
-        logger.info("Ref line plot")
-        fig, axs = plt.subplots(3)
-        fig.set_size_inches((9, 12))
-        fig.suptitle("Reference")
-
-        ax = axs[0]
-        ax.plot(
-            ref_trajectory[:, 0],
-            ref_trajectory[:, 1],
-            "r--",
-            label="Ref line in cart. cs",
-        )
-        ax.set(title="Trajectory", xlabel="x in m", ylabel="y in m")
-        ax.grid()
-        ax.legend()
-
-        ax = axs[1]
-        ax.plot(ref_velocity, "r--", label="Target velocity")
-        ax.set(title="Velocity", xlabel="Timestep", ylabel="m/s")
-        ax_twin = ax.twinx()
-        ax_twin.plot(3.6 * ref_velocity, alpha=0.0)
-        ax_twin.set(ylabel="km/h")
-        ax.grid()
-        ax.legend()
-
-        ax = axs[2]
-        ax.plot(ref_trajectory_theta, "r--", label="Theta of ref_line")
-        ax.set(title="Heading", xlabel="Timestep", ylabel="rad")
-        ax_twin = ax.twinx()
-        ax_twin.plot(np.rad2deg(ref_trajectory_theta), alpha=0.0)
-        ax_twin.set(ylabel="deg")
-        ax.grid()
-        ax.legend()
-
-        fig.tight_layout()
-        fig.savefig(plot_dir / f"{scenario_name}_ref_line.{img_ext}")
-        plt.close(fig)
-
-        # -- Longitudinal control --
-        logger.info("Longitudinal control plot")
-        fig, axs = plt.subplots(6)
-        fig.set_size_inches((9, 12))
-
-        ax = axs[0]
-        ax.set_title("THW")
-        ax.plot(cur_thw, "c--", label="actual THW")
-        ax.plot(cur_thw_during_timegap_control, "b-", label="masked THW")
-        ax.plot(cur_min_timegap, "r--", label="Target THW")
-        ax.set(ylabel="s")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[1]
-        ax.set_title("Velocity")
-        ax.plot(ego_v, "c-", label="v")
-        ax.plot(ego_v_during_timegap_control, "b-", label="v (thw ctrl)")
-        ax.plot(ref_velocity, "r--", label="ref_velocity")
-        ax.plot(lead_v, "g--", label="lead_v")
-        ax.set(ylabel="m/s")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[2]
-        ax.plot(timegap_control_active, "b-", label="Timegap control active")
-        ax.plot(2 * aeb_active.astype(int), "g-", label="AEB active")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[3]
-        ax.set_title("THW Error")
-        ax.plot(dthw_during_timegap_control, "r-", label="thw error in s")
-        ax.set(ylabel="s")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[4]
-        ax.set_title("V Error")
-        ax.plot(dv_during_velocity_control, "m-", label="v error")
-        ax.set(ylabel="m/s")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[5]
-        ax.plot(a, "r-", label="a")
-        ax.plot(a_during_timegap_control, "b-", label="masked_a")
-        ax.set(ylabel="m/s^2")
-        ax.legend()
-        ax.grid()
-
-        axs[-1].set(xlabel="Timestep")
-
-        fig.tight_layout()
-        fig.savefig(plot_dir / f"{scenario_name}_thw.{img_ext}")
-        plt.close(fig)
-
-        # -- Cross track error --
-        logger.info("Cross track error plot")
-        fig, axs = plt.subplots(3)
-        fig.set_size_inches((9, 12))
-
-        ax = axs[0]
-        ax.plot(ref_trajectory[:, 0], ref_trajectory[:, 1], "r--", label="ref_line")
-        ax.plot(ego_x, ego_y, "b-", label="Trajectory in cart. cs")
-        ax.set(title="Position", xlabel="x in m", ylabel="y in m")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[1]
-        ax.plot(ego_x, cte, "r-", label="Cross track error")
-        ax.set(xlabel="x in m", ylabel="m")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[2]
-        ax.plot(cte, "r-", label="Cross track error")
-        ax.set(xlabel="Timestep", ylabel="m")
-        ax.legend()
-        ax.grid()
-
-        fig.tight_layout()
-        fig.savefig(plot_dir / f"{scenario_name}_cross_track_error.{img_ext}")
-        plt.close(fig)
-
-        # -- Heading error --
-        logger.info("Heading error plot")
-        fig, axs = plt.subplots(4)
-        fig.set_size_inches((9, 14))
-        ax = axs[0]
-        ax.plot(ref_trajectory_theta, "r--", label="Ref Theta")
-        ax.plot(ego_theta, "b-", label="Theta")
-        ax.set(title="Heading", xlabel="Timestep", ylabel="rad")
-        ax_twin = ax.twinx()
-        ax_twin.plot(np.rad2deg(ref_trajectory_theta), alpha=0)
-        ax_twin.set(ylabel="deg")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[1]
-        ax.plot(dtheta, "r-", label="Theta error")
-        ax.set(title="Theta error", xlabel="Timestep", ylabel="rad")
-        ax_twin = ax.twinx()
-        ax_twin.plot(np.rad2deg(dtheta), alpha=0)
-        ax_twin.set(ylabel="deg")
-        ax.grid()
-        ax.legend()
-
-        ax = axs[2]
-        ax.plot(ego_delta, "b-", label="delta")
-        ax.set(title="Delta", xlabel="Timestep", ylabel="rad")
-        ax_twin = ax.twinx()
-        ax_twin.plot(np.rad2deg(ego_delta), alpha=0)
-        ax_twin.set(ylabel="deg")
-        ax.legend()
-        ax.grid()
-
-        ax = axs[3]
-        ax.plot(delta_v, "r-", label="delta_v")
-        ax.set(title="Delta_v", xlabel="Timestep", ylabel="rad/s")
-        ax_twin = ax.twinx()
-        ax_twin.plot(np.rad2deg(delta_v), alpha=0)
-        ax_twin.set(ylabel="deg/s")
-        ax.legend()
-        ax.grid()
-
-        fig.tight_layout()
-        fig.savefig(plot_dir / f"{scenario_name}_heading.{img_ext}")
-        plt.close(fig)
+    def _monitor(self, **values: float) -> None:
+        for name, value in values.items():
+            self._monitoring.setdefault(name, []).append(value)

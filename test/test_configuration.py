@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
+from simple_simulation import simulate
 from simple_simulation.configuration import Actor, Configuration, TerminationCriteria
 from simple_simulation.simulation_core import SimulationCore
-from simple_simulation.simulation_manager import SingleSimulationManager
 
 DATA_DIR = Path(__file__).parent / "test_data"
 
@@ -83,15 +83,14 @@ def test_configuration_reaches_the_simulation():
     scenario = DATA_DIR / "challenger_a" / "a2.json"
     config = {"termination_criteria": {"collision": False}}
 
-    assert _termination_reason(scenario) == "is_collision"
-    assert _termination_reason(scenario, config) != "is_collision"
+    assert _termination_reason(scenario) == "collision"
+    assert _termination_reason(scenario, config) != "collision"
     # Runs in the same process do not influence each other
-    assert _termination_reason(scenario) == "is_collision"
+    assert _termination_reason(scenario) == "collision"
 
 
 def test_core_expects_actions_for_driven_vehicles_only():
-    core = SimulationCore(DATA_DIR / "challenger_a" / "a2.json", silent=True)
-    core.reset()
+    core = SimulationCore(DATA_DIR / "challenger_a" / "a2.json")
 
     with pytest.raises(ValueError, match="Expected actions"):
         core.step({})
@@ -100,4 +99,4 @@ def test_core_expects_actions_for_driven_vehicles_only():
 
 
 def _termination_reason(scenario: Path, config: dict | None = None) -> str:
-    return SingleSimulationManager(scenario, config).simulate()["termination_reason"]
+    return simulate(scenario, config).termination_reason

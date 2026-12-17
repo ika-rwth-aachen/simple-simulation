@@ -1,5 +1,3 @@
-import subprocess
-import sys
 from pathlib import Path
 
 import cv2
@@ -13,17 +11,7 @@ SCENARIO = Path(__file__).parent / "test_data" / "challenger_a" / "a2.json"
 
 @pytest.fixture
 def core() -> SimulationCore:
-    core = SimulationCore(SCENARIO, silent=True)
-    core.reset()
-    return core
-
-
-def test_core_does_not_need_opencv():
-    code = (
-        "import sys, simple_simulation.simulation_core; sys.exit('cv2' in sys.modules)"
-    )
-
-    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603
+    return SimulationCore(SCENARIO)
 
 
 def test_scene(core: SimulationCore):
@@ -37,13 +25,13 @@ def test_scene(core: SimulationCore):
 
 
 def test_reset_starts_over(core: SimulationCore):
+    start = core.scene
     core.step({"ego": (0.0, 0.0)})
 
     core.reset()
 
-    assert core.scene.time_step == 0
-    assert core.action_list == []
-    assert len(core.observation_list) == 1
+    assert core.time_step == 0
+    assert core.scene.vehicles == start.vehicles
 
 
 def test_video_has_one_image_per_scene(core: SimulationCore, tmp_path: Path):

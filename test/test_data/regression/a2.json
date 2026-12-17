@@ -1,5 +1,5 @@
 {
-  "termination_reason": "is_collision",
+  "termination_reason": "collision",
   "termination_time_step": 31,
   "dhw_min": 3.77,
   "ego": [

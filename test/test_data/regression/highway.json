@@ -1,5 +1,5 @@
 {
-  "termination_reason": "is_goal_reached",
+  "termination_reason": "goal_reached",
   "termination_time_step": 176,
   "dhw_min": 39.51,
   "ego": [

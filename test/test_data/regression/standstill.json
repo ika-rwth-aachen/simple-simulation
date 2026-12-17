@@ -1,5 +1,5 @@
 {
-  "termination_reason": "is_standstill",
+  "termination_reason": "standstill",
   "termination_time_step": 169,
   "dhw_min": 7.94,
   "ego": [

@@ -1,9 +1,4 @@
 {
-    "scenario": "test/test_data/simulation_config/highway.json",
-    "simulation": {
-        "save_result": "test/test_results/simulation_config",
-        "live_plot": true
-    },
     "termination_criteria": {
         "collision": false,
         "off_road": false,

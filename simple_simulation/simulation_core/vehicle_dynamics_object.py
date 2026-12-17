@@ -1,12 +1,13 @@
 import numpy as np
 
-from abc import abstractmethod
-from loguru import logger
+from abc import ABC, abstractmethod
+
+from commonroad.geometry.shape import Rectangle
 
 from .vehicle_state import VehicleState
 
 
-class VehicleDynamicsObject:
+class VehicleDynamicsObject(ABC):
     """
     Super class of all vehicle dynamic simulators.
     """
@@ -20,8 +21,6 @@ class VehicleDynamicsObject:
 
         self._state_list = [initial_state]
         self._input_list = [np.nan, np.nan]
-
-        logger.info("Initial state: {}", self.state)
 
     @abstractmethod
     def step(self, *args, **kwargs) -> VehicleState:
@@ -39,6 +38,14 @@ class VehicleDynamicsObject:
             width=self.width,
         )
         return observable_state
+
+    @property
+    def shape(self) -> Rectangle:
+        """The area that the vehicle covers at the moment."""
+        state = self.state
+        return Rectangle(
+            self.length, self.width, np.array([state.x, state.y]), state.theta
+        )
 
     @property
     def state(self) -> VehicleState:

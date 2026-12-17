@@ -8,7 +8,7 @@ Only do this in a commit that is meant to change the behaviour.
 import json
 from pathlib import Path
 
-from simple_simulation.simulation_manager import SingleSimulationManager
+from simple_simulation import simulate
 
 DATA_DIR = Path(__file__).parent / "test_data"
 REFERENCE_DIR = DATA_DIR / "regression"
@@ -31,17 +31,16 @@ CASES = {
 
 
 def run_case(name: str) -> dict:
-    scenario, config = CASES[name]
-    result = SingleSimulationManager(scenario, config).simulate()
+    result = simulate(*CASES[name])
 
     return {
-        "termination_reason": result["termination_reason"],
-        "termination_time_step": result["termination_time_step"],
-        "dhw_min": float(result["dhw_min"]),
+        "termination_reason": result.termination_reason,
+        "termination_time_step": result.termination_time_step,
+        "dhw_min": result.dhw_min,
         "ego": [
             [float(state[key]) for key in STATE_KEYS]
             + [float(value) for value in state["action"]]
-            for state in result["ego_states"]
+            for state in result.ego_states
         ],
     }
 

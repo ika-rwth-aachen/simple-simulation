@@ -1,0 +1,86 @@
+import json
+from pathlib import Path
+
+import pytest
+from simple_scenario import Scenario
+
+from simple_simulation import VideoFile, simulate, simulate_batch
+
+DATA_DIR = Path(__file__).parent / "test_data"
+A1 = DATA_DIR / "challenger_a" / "a1.json"
+A2 = DATA_DIR / "challenger_a" / "a2.json"
+XML = DATA_DIR / "ZAM_ValidationScenario+No+00001-0_0_T-0.xml"
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [A2, str(A2), json.loads(A2.read_text()), Scenario.from_x(A2)],
+    ids=["path", "str", "config", "object"],
+)
+def test_scenario_sources(scenario: str | Path | dict | Scenario):
+    result = simulate(scenario)
+
+    assert result.scenario_name == "a2"
+    assert result.termination_reason == "collision"
+    assert result.collision_vehicle_id == 0
+
+
+def test_commonroad_file():
+    result = simulate(XML)
+
+    assert result.termination_reason is not None
+
+
+def test_ego_states():
+    result = simulate(A2)
+
+    assert len(result.ego_states) == result.termination_time_step
+    assert result.ego_states[0]["x"] == 50
+    assert len(result.ego_states[0]["action"]) == 2
+
+
+def test_save(tmp_path: Path):
+    result = simulate(A2)
+
+    file = result.save(tmp_path / "results")
+
+    content = json.loads(file.read_text())
+    assert file.name == "a2.json"
+    assert content["termination_reason"] == "collision"
+    assert content["termination_time_step"] == result.termination_time_step
+    assert content["dhw_min"] == result.dhw_min
+    assert len(content["ego_states"]) == len(result.ego_states)
+
+
+def test_plot(tmp_path: Path):
+    simulate(A2).plot(tmp_path)
+
+    assert {file.name for file in tmp_path.iterdir()} == {
+        "ego_a2_ref_line.png",
+        "ego_a2_thw.png",
+        "ego_a2_cross_track_error.png",
+        "ego_a2_heading.png",
+    }
+
+
+def test_video(tmp_path: Path):
+    simulate(A2, recorder=VideoFile(tmp_path / "a2.mp4"))
+
+    assert (tmp_path / "a2.mp4").stat().st_size > 0
+
+
+@pytest.mark.parametrize("n_workers", [1, 2])
+def test_batch(n_workers: int, tmp_path: Path):
+    scenarios = [Scenario.from_x(A2), A1]
+    config = {"termination_criteria": {"collision": False}}
+
+    results = simulate_batch(scenarios, config, n_workers=n_workers, video_dir=tmp_path)
+
+    assert [result.scenario_name for result in results] == ["a2", "a1"]
+    assert results[0].termination_reason != "collision"
+    assert {file.name for file in tmp_path.iterdir()} == {"a1.mp4", "a2.mp4"}
+
+
+def test_batch_needs_a_worker():
+    with pytest.raises(ValueError, match="n_workers"):
+        simulate_batch([A1], n_workers=0)

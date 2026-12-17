@@ -1,18 +1,23 @@
 from pathlib import Path
 
-from simple_simulation.simulation_manager import SingleSimulationManager
+from simple_simulation import VideoFile, simulate
+
+DATA_DIR = Path(__file__).parent.parent / "test" / "test_data" / "simulation_config"
+RESULT_DIR = Path(__file__).parent.parent / "results" / "closed_loop"
 
 
 def run_closed_loop_simulation() -> None:
-    data_dir = Path(__file__).parent.parent / "test" / "test_data" / "simulation_config"
-
-    result_dir = Path(__file__).parent.parent / "results" / "closedloop"
-    result_dir.mkdir(exist_ok=True)
-
-    simulation_manager = SingleSimulationManager(
-        simulation_config=data_dir / "simulation_config.json"
+    """
+    Simulate a highway where a pilot also drives one of the object vehicles.
+    """
+    result = simulate(
+        DATA_DIR / "highway.json",
+        config=DATA_DIR / "simulation_config.json",
+        # Use LiveWindow() instead to watch the run while it is simulated
+        recorder=VideoFile(RESULT_DIR / "highway.mp4"),
     )
-    simulation_manager.simulate()
+    result.save(RESULT_DIR)
+    result.plot(RESULT_DIR / "monitoring")
 
 
 if __name__ == "__main__":

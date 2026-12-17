@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from copy import deepcopy
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 class Pilot(ABC):
@@ -13,17 +16,12 @@ class Pilot(ABC):
         self._dt = dt
         self._ego_id = ego_id
 
-        # Monitoring
-        self._state_list = []
-        self._action_list = []
-
     @property
-    def state_list(self) -> list:
-        return deepcopy(self._state_list)
-
-    @property
-    def action_list(self) -> list:
-        return deepcopy(self._action_list)
+    def monitoring(self) -> dict[str, np.ndarray]:
+        """
+        The values that the pilot recorded at every time step, empty by default.
+        """
+        return {}
 
     @abstractmethod
     def step(self, observation: dict) -> tuple[float, float]:
