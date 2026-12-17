@@ -21,4 +21,8 @@ class TrajectoryVehicleModel(VehicleDynamicsObject):
         self._next_states = iter(states[1:])
 
     def step(self) -> None:
-        self._state = next(self._next_states)
+        next_state = next(self._next_states, None)
+        if next_state is None:
+            msg = "The trajectory of a vehicle ends before the run does."
+            raise ValueError(msg)
+        self._state = next_state

@@ -182,14 +182,15 @@ class SimulationCore:
 
         if actor.dynamics_model == TRAJECTORY_MODEL:
             dynamic_obstacle = self._dynamic_obstacles[vehicle_id]
+            states = [dynamic_obstacle.initial_state]
+            if dynamic_obstacle.prediction is not None:
+                states += dynamic_obstacle.prediction.trajectory.state_list
+            if states[0].time_step != 0:
+                msg = f"Vehicle {vehicle_id} appears at time step {states[0].time_step}. Vehicles have to exist from the start."
+                raise ValueError(msg)
+
             return TrajectoryVehicleModel(
-                [
-                    _to_vehicle_state(state, parameters)
-                    for state in (
-                        dynamic_obstacle.initial_state,
-                        *dynamic_obstacle.prediction.trajectory.state_list,
-                    )
-                ]
+                [_to_vehicle_state(state, parameters) for state in states]
             )
 
         if vehicle_id == EGO_ID:

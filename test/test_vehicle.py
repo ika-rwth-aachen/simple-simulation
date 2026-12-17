@@ -3,6 +3,9 @@ import math
 from pathlib import Path
 
 import pytest
+from commonroad.prediction.prediction import TrajectoryPrediction
+from commonroad.scenario.trajectory import Trajectory
+from simple_scenario import Scenario
 
 from simple_simulation import simulate
 from simple_simulation.configuration import DRIVEN_MODELS, Configuration
@@ -110,3 +113,26 @@ def test_vehicle_turns_around_its_rear_axle(dynamics_model: str):
     )
     assert start.theta == 0
     assert direction - heading == pytest.approx(slip_angle, abs=0.02)
+
+
+@pytest.mark.parametrize(
+    ("first", "last", "message"), [(3, 200, "appears"), (0, 10, "ends"), (0, 0, "ends")]
+)
+def test_vehicle_without_a_complete_trajectory(
+    monkeypatch: pytest.MonkeyPatch, first: int, last: int, message: str
+):
+    scenario = Scenario.from_x(A2)
+    cr_interface = scenario.get_cr_interface()
+    (obstacle,) = cr_interface.scenario.dynamic_obstacles
+    obstacle.initial_state.time_step = first
+    states = obstacle.prediction.trajectory.state_list[:last]
+    obstacle.prediction = (
+        TrajectoryPrediction(Trajectory(1, states), obstacle.obstacle_shape)
+        if states
+        else None
+    )
+    monkeypatch.setattr(scenario, "get_cr_interface", lambda: cr_interface)
+    monkeypatch.setattr(Scenario, "from_x", lambda _: scenario)
+
+    with pytest.raises(ValueError, match=message):
+        simulate(scenario)
