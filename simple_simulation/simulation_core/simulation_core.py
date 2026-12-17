@@ -8,6 +8,7 @@ from commonroad_dc.boundary import boundary
 from simple_scenario import Scenario
 
 from simple_simulation.configuration import EGO_ID, TRAJECTORY_MODEL, Configuration
+from simple_simulation.traffic_situation import TrafficSituation
 
 from .commonroad_vehicle_model import CommonRoadVehicleModel
 from .scene import Scene
@@ -151,41 +152,11 @@ class SimulationCore:
         DHW, THW and TTC of the ego to its lead vehicle, infinite without one. They are
         measured from bumper to bumper and 0 when the vehicles touch.
         """
-        dhw = np.inf
-        thw = np.inf
-        ttc = np.inf
-
-        lanelet_wrapper = self._lanelet_network_wrapper
-        other_obj_obs = self._observe()["dynamic_objects"]
-        ego_obs = other_obj_obs.pop(EGO_ID)
-
-        # Find lead vehicle
-        ego_llt_id = lanelet_wrapper.find_lanelet_id_by_position(
-            ego_obs["x"], ego_obs["y"]
+        situation = TrafficSituation.perceive(
+            self._observe(), EGO_ID, self._lanelet_network_wrapper
         )
-        surrounding_vehicles = lanelet_wrapper.find_surrounding_vehicles(
-            ego_obs["x"], ego_obs["y"], other_obj_obs
-        )
-        lead_vehicle = surrounding_vehicles.lead
 
-        if lead_vehicle:
-            ego_s, _ = lanelet_wrapper.from_cart_to_llt_frenet(
-                ego_llt_id, ego_obs["x"], ego_obs["y"]
-            )
-            lead_s, _ = lanelet_wrapper.from_cart_to_llt_frenet(
-                ego_llt_id, lead_vehicle["x"], lead_vehicle["y"]
-            )
-
-            half_lengths = (ego_obs["length"] + lead_vehicle["length"]) / 2
-            dhw = max(0.0, lead_s - ego_s - half_lengths)
-            thw = dhw / ego_obs["v"] if ego_obs["v"] > 0 else np.inf
-
-            dv = ego_obs["v"] - lead_vehicle["v"]
-
-            if dv > 0:
-                ttc = dhw / dv
-
-        return {"dhw": float(dhw), "thw": float(thw), "ttc": float(ttc)}
+        return {"dhw": situation.dhw, "thw": situation.thw, "ttc": situation.ttc}
 
     def _create_vehicle(
         self, vehicle_id: str | int, actor: Actor

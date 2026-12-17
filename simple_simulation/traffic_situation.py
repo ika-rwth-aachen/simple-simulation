@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Self
+
+if TYPE_CHECKING:
+    from simple_scenario import LaneletNetworkWrapper
+
+
+@dataclass(frozen=True)
+class Neighbour:
+    """
+    The closest vehicle in one direction.
+
+    gap: Distance along the road from bumper to bumper. Negative if the vehicles are
+        side by side.
+    """
+
+    vehicle_id: str | int
+    gap: float
+    v: float
+
+
+@dataclass(frozen=True)
+class TrafficSituation:
+    """
+    The vehicles around one vehicle, here called ego, and the distances to them.
+
+    lead_a: Acceleration of the lead vehicle, 0 if it is not known.
+    """
+
+    ego_v: float
+    lanelet_id: int
+    lead: Neighbour | None = None
+    lead_a: float = 0.0
+    left_lead: Neighbour | None = None
+    left_rear: Neighbour | None = None
+    right_lead: Neighbour | None = None
+    right_rear: Neighbour | None = None
+
+    @classmethod
+    def perceive(
+        cls,
+        observation: dict,
+        ego_id: str | int,
+        road: LaneletNetworkWrapper,
+        previous: Self | None = None,
+    ) -> Self:
+        """
+        previous: The situation one time step ago. Needed for the acceleration of the
+            lead vehicle.
+        """
+        # The road adds entries to the vehicles, hence the copies
+        others = {
+            vehicle_id: vehicle | {"id": vehicle_id}
+            for vehicle_id, vehicle in observation["dynamic_objects"].items()
+        }
+        ego = others.pop(ego_id)
+        ego_s, _ = road.from_cart_to_ref_frenet(ego["x"], ego["y"])
+
+        def to_neighbour(vehicle: dict | None) -> Neighbour | None:
+            if vehicle is None:
+                return None
+            s, _ = road.from_cart_to_ref_frenet(vehicle["x"], vehicle["y"])
+            gap = abs(s - ego_s) - (vehicle["length"] + ego["length"]) / 2
+            return Neighbour(vehicle["id"], gap, vehicle["v"])
+
+        surrounding = road.find_surrounding_vehicles(ego["x"], ego["y"], others)
+        lead = to_neighbour(surrounding.lead)
+
+        lead_a = 0.0
+        if (
+            lead is not None
+            and previous is not None
+            and previous.lead is not None
+            and previous.lead.vehicle_id == lead.vehicle_id
+        ):
+            lead_a = (lead.v - previous.lead.v) / observation["general"]["dt"]
+
+        return cls(
+            ego_v=ego["v"],
+            lanelet_id=road.find_lanelet_id_by_position(ego["x"], ego["y"]),
+            lead=lead,
+            lead_a=lead_a,
+            left_lead=to_neighbour(surrounding.left_lead),
+            left_rear=to_neighbour(surrounding.left_rear),
+            right_lead=to_neighbour(surrounding.right_lead),
+            right_rear=to_neighbour(surrounding.right_rear),
+        )
+
+    @property
+    def dhw(self) -> float:
+        """
+        Distance headway to the lead vehicle in m, 0 in a collision, infinite without one.
+        """
+        return math.inf if self.lead is None else max(0.0, self.lead.gap)
+
+    @property
+    def thw(self) -> float:
+        """
+        Time headway to the lead vehicle in s.
+        """
+        return time_headway(self.dhw, self.ego_v)
+
+    @property
+    def ttc(self) -> float:
+        """
+        Time to collision with the lead vehicle in s at constant velocities.
+        """
+        if self.lead is None or self.ego_v <= self.lead.v:
+            return math.inf
+        return self.dhw / (self.ego_v - self.lead.v)
+
+
+def time_headway(gap: float, rear_v: float) -> float:
+    """
+    Time until the rear vehicle has covered the gap.
+    """
+    if rear_v > 0.1:
+        return gap / rear_v
+    # Avoid the division by very small velocities
+    return math.inf if gap > 0 else 0.0
+
+
+def required_deceleration(
+    gap: float, rear_v: float, lead_v: float, lead_a: float = 0.0
+) -> tuple[float, float]:
+    """
+    The acceleration (<= 0) that the rear vehicle needs to just avoid the crash, and the
+    time until the crash if it does nothing (infinite if there is none).
+
+    The braking of the lead is only considered if it is stronger than 1 m/s^2.
+    """
+    dv = rear_v - lead_v
+
+    if lead_a < -1:
+        root = (dv / lead_a) ** 2 - 2 * gap / lead_a
+        # The positive solution of gap = dv * t - lead_a / 2 * t^2
+        ttc = math.sqrt(root) + dv / lead_a if root >= 0 else math.inf
+    elif dv > 0:
+        ttc = gap / dv
+    else:
+        ttc = math.inf
+
+    if math.isinf(ttc):
+        return 0.0, ttc
+    if ttc == 0:
+        return -math.inf, ttc
+
+    v_at_crash = lead_v + (lead_a * ttc if lead_a < -1 else 0.0)
+    return (v_at_crash - rear_v) / ttc, ttc

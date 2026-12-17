@@ -29,6 +29,33 @@ _Avoid_: Simulator, physics
 **Observation**:
 What a **Pilot** gets to see at one time step: the road and the state of all vehicles.
 
+### Who is around
+
+**Traffic situation**:
+The **Neighbours** of one vehicle and the distances to them, derived from an **Observation**.
+_Avoid_: Environment model, perception
+
+**Neighbour**:
+The closest vehicle in one direction: ahead or behind, on the same or an adjacent lane.
+_Avoid_: Surrounding vehicle
+
+**Lead**:
+The **Neighbour** ahead on the same lane.
+_Avoid_: Front vehicle, predecessor
+
+**Gap**:
+The distance to a **Neighbour** along the road, from bumper to bumper.
+
+**DHW** (distance headway):
+The **Gap** to the **Lead**, 0 in a collision.
+
+**THW** (time headway):
+The time a vehicle needs to cover the **Gap** to its **Lead**.
+_Avoid_: Timegap, except for the set value of a controller
+
+**TTC** (time to collision):
+The time until a vehicle hits its **Lead** if both keep their velocities.
+
 ### What happens
 
 **Run**:

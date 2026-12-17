@@ -7,14 +7,17 @@ from typing import TYPE_CHECKING
 
 from simple_scenario import LaneletNetworkWrapper
 
+from simple_simulation.traffic_situation import (
+    TrafficSituation,
+    required_deceleration,
+    time_headway,
+)
+
 from .mpc_controller import MpcController
 from .pilot import Pilot
 
 if TYPE_CHECKING:
     from simple_scenario.lanelet_network_wrapper.neighbour_lanes import NeighbourLanes
-    from simple_scenario.lanelet_network_wrapper.surrounding_vehicles import (
-        SurroundingVehicles,
-    )
 
 
 class HighwayPilot(Pilot):
@@ -36,7 +39,7 @@ class HighwayPilot(Pilot):
         self._min_dhw_safety = 3  # m
         self._timegap_control_active = True  # Timegap control is active from the beginning. This is safer, because there could already be a close lead vehicle. If not, it wil be deactivated right away.
         self._should_activate_timegap_control = False
-        self._prev_lead = None  # Id and velocity
+        self._situation = None
 
         # AEB
         self._aeb_active = False
@@ -81,22 +84,21 @@ class HighwayPilot(Pilot):
         ego_delta = ego_object["delta"]
         ego_v = ego_object["v"]
         ego_theta = ego_object["theta"]
-        ego_length = ego_object["length"]
 
         speed_limit = self._lanelet_wrapper.get_speed_limit_by_pos(ego_x, ego_y) / 3.6
 
         ego_ref_s, _ = self._lanelet_wrapper.from_cart_to_ref_frenet(ego_x, ego_y)
-        ego_lanelet_id = self._lanelet_wrapper.find_lanelet_id_by_position(ego_x, ego_y)
+
+        self._situation = TrafficSituation.perceive(
+            observation, self._ego_id, self._lanelet_wrapper, previous=self._situation
+        )
+        situation = self._situation
+        ego_lanelet_id = situation.lanelet_id
+
         if ego_v > 0:
             cur_min_timegap = self._min_dhw_safety / ego_v + self._min_timegap
         else:
             cur_min_timegap = self._min_timegap
-
-        other_dynamic_objects = {
-            do_id: do_obj
-            for do_id, do_obj in observation["dynamic_objects"].items()
-            if do_id is not self._ego_id
-        }
 
         # -- Longitudinal control
 
@@ -111,64 +113,25 @@ class HighwayPilot(Pilot):
         ref_velocity = speed_limit
 
         # Timegap control (=THW control)
-        surrounding_vehicles = self._lanelet_wrapper.find_surrounding_vehicles(
-            ego_x, ego_y, other_dynamic_objects
-        )
-
         # Avoid undertaking
-        if (
-            surrounding_vehicles.left_lead
-            and surrounding_vehicles.left_lead["v"] < ref_velocity
-        ):
-            ref_velocity = surrounding_vehicles.left_lead["v"]
+        if situation.left_lead and situation.left_lead.v < ref_velocity:
+            ref_velocity = situation.left_lead.v
 
-        if surrounding_vehicles.lead is None:
-            cur_dhw = -1.0
-            cur_thw = -1.0
-            cur_lead_v = -1.0
-            cur_lead_a = 0.0
-            lead_vehicle_ref_s = -1.0
-            lead_vehicle_length = 0
+        cur_dhw = -1.0
+        cur_thw = -1.0
+        cur_lead_v = -1.0
+
+        if situation.lead is None:
             self._timegap_control_active = False
         else:
-            lead_vehicle = surrounding_vehicles.lead
-            lead_vehicle_ref_s, _ = self._lanelet_wrapper.from_cart_to_ref_frenet(
-                lead_vehicle["x"], lead_vehicle["y"]
-            )
-
-            lead_vehicle_length = lead_vehicle["length"]
-
-            cur_dhw = (
-                lead_vehicle_ref_s
-                - lead_vehicle_length / 2
-                - ego_length / 2
-                - ego_ref_s
-            )
-            # Calculate THW safely, avoiding division by very small velocities
-            if ego_v > 0.1:  # Only calculate THW if velocity is meaningful
-                cur_thw = cur_dhw / ego_v
-            else:
-                cur_thw = float("inf") if cur_dhw > 0 else 0.0
-
-            cur_lead_v = lead_vehicle["v"]
-
-            # The acceleration is only known if the same vehicle was the lead before
-            lead_id = next(
-                do_id
-                for do_id, do_obj in other_dynamic_objects.items()
-                if do_obj is lead_vehicle
-            )
-            if self._prev_lead is not None and self._prev_lead[0] == lead_id:
-                cur_lead_a = (cur_lead_v - self._prev_lead[1]) / self._dt
-            else:
-                cur_lead_a = 0.0
-            self._prev_lead = (lead_id, cur_lead_v)
+            lead_v = situation.lead.v
+            thw = time_headway(situation.lead.gap, ego_v)
 
             if self._timegap_control_active:
                 # If timegap control is already active, it should only be deactivated if the lead vehicle is driver faster than the ref_velocity of the ego
                 # AND if either the current thw is higher than the minimum required timegap OR the ego velocity is higher than the ref_velocity
-                should_deactivate_timegap_control = cur_lead_v >= ref_velocity and (
-                    cur_thw > cur_min_timegap or ego_v > ref_velocity
+                should_deactivate_timegap_control = lead_v >= ref_velocity and (
+                    thw > cur_min_timegap or ego_v > ref_velocity
                 )
                 self._should_activate_timegap_control = (
                     not should_deactivate_timegap_control
@@ -177,30 +140,16 @@ class HighwayPilot(Pilot):
                 # If timegap control is not active, it should only be activated if the THW is lower than the minimum required THW AND the ego velocity is higher than the ref_velocity
                 # The case that the THW is lower than the minimum req. THW AND the ego is driving slower will never happen (only in the first time step, but there the timegap control is always already active)
                 self._should_activate_timegap_control = (
-                    cur_thw < cur_min_timegap and ego_v > ref_velocity
+                    thw < cur_min_timegap and ego_v > ref_velocity
                 )
 
-            if self._should_activate_timegap_control:
-                self._timegap_control_active = True
-            else:
-                cur_dhw = -1.0
-                cur_thw = -1.0
-                cur_lead_v = -1.0
-                cur_lead_a = 0.0
-                self._timegap_control_active = False
+            self._timegap_control_active = self._should_activate_timegap_control
+            if self._timegap_control_active:
+                cur_dhw = situation.lead.gap
+                cur_thw = thw
+                cur_lead_v = lead_v
 
-        # AEB
-        lead_vehicle_present = (
-            surrounding_vehicles.lead is not None and self._timegap_control_active
-        )
-        self._check_aeb(
-            lead_vehicle_present,
-            ego_ref_s + ego_length / 2,
-            lead_vehicle_ref_s - lead_vehicle_length / 2,
-            ego_v,
-            cur_lead_v,
-            cur_lead_a,
-        )
+        self._check_aeb(situation)
 
         # -- Lateral control --
         n_horizon = self._mpc_controller.n_horizon
@@ -286,15 +235,7 @@ class HighwayPilot(Pilot):
                 ego_lanelet_id
             )
             lane_change_direction = self._check_lane_change(
-                ego_x,
-                ego_y,
-                ego_length,
-                ego_v,
-                ref_velocity,
-                cur_dhw,
-                cur_lead_v,
-                neighbour_lanes,
-                surrounding_vehicles,
+                situation, ref_velocity, cur_dhw, cur_lead_v, neighbour_lanes
             )
 
             if lane_change_direction != 0 and (
@@ -391,16 +332,12 @@ class HighwayPilot(Pilot):
 
         return delta_v, a
 
-    def _check_aeb(
-        self,
-        lead_vehicle_present: bool,
-        ego_front_bumper_s: float,
-        lead_vehicle_rear_bumper_s: float,
-        ego_v: float,
-        lead_v: float,
-        lead_a: float = 0.0,
-    ) -> None:
-        if lead_vehicle_present:
+    def _check_aeb(self, situation: TrafficSituation) -> None:
+        if self._timegap_control_active:
+            ego_v = situation.ego_v
+            lead_v = situation.lead.v
+            lead_a = situation.lead_a
+
             # The threshold for AEB activation depends on the current speed of ego and whether the lead vehicle is moving
             v_AEB = (
                 np.array(
@@ -478,19 +415,8 @@ class HighwayPilot(Pilot):
             drac_threshold = -1
 
             # DRAC
-            drac, ttc = self._drac(
-                ego_front_bumper_s,
-                lead_vehicle_rear_bumper_s,
-                ego_v,
-                lead_v,
-                acceleration_based=True,
-                rear_a0=0.0,
-                lead_a0=lead_a,
-            )
+            drac, ttc = required_deceleration(situation.lead.gap, ego_v, lead_v, lead_a)
             dv = ego_v - lead_v
-
-            if np.isnan(ttc):
-                ttc = 999
 
             # AEB control
             if self._aeb_active:
@@ -524,16 +450,14 @@ class HighwayPilot(Pilot):
 
     def _check_lane_change(  # noqa: PLR0912, PLR0911
         self,
-        ego_x: float,
-        ego_y: float,
-        ego_length: float,
-        ego_v: float,
+        situation: TrafficSituation,
         ref_velocity: float,
         dhw: float,
         lead_v: float,
         neighbour_lane_availability: NeighbourLanes,
-        surrounding_vehicles: SurroundingVehicles,
     ) -> int:
+        ego_v = situation.ego_v
+
         # PARAMS
         t_limit_LC = 5  # time to wait between LCs
         v_limit_trigger_LC = (
@@ -600,8 +524,6 @@ class HighwayPilot(Pilot):
             # If not lane change is meaningful right now, do not check other lanes
             return 0
 
-        ego_ref_s, _ = self._lanelet_wrapper.from_cart_to_ref_frenet(ego_x, ego_y)
-
         if consider_lane_change_to == 1:
             # Check situation on left lane
 
@@ -611,60 +533,28 @@ class HighwayPilot(Pilot):
                     logger.debug("No left lane")
                 return 0
 
-            left_lead_dhw = 999
+            left_lead = situation.left_lead
+            left_rear = situation.left_rear
 
-            if surrounding_vehicles.left_lead:
-                left_lead_vehicle = surrounding_vehicles.left_lead
-                left_lead_s, _ = self._lanelet_wrapper.from_cart_to_ref_frenet(
-                    left_lead_vehicle["x"], left_lead_vehicle["y"]
-                )
-
-                left_lead_dhw = (
-                    left_lead_s
-                    - surrounding_vehicles.left_lead["length"] / 2
-                    - ego_ref_s
-                    - ego_length / 2
-                )
-
-            left_rear_dhw = 999
-            left_rear_dv = 999
-
-            if surrounding_vehicles.left_rear:
-                left_rear_vehicle = surrounding_vehicles.left_rear
-                left_rear_s, _ = self._lanelet_wrapper.from_cart_to_ref_frenet(
-                    left_rear_vehicle["x"], left_rear_vehicle["y"]
-                )
-
-                left_rear_dhw = (
-                    ego_ref_s
-                    - ego_length / 2
-                    - left_rear_s
-                    - surrounding_vehicles.left_rear["length"] / 2
-                )
-                left_rear_v = left_rear_vehicle["v"]
-                left_rear_dv = ego_v - left_rear_v
+            left_lead_dhw = left_lead.gap if left_lead else 999
+            left_rear_dhw = left_rear.gap if left_rear else 999
 
             # Required decelerations for the rear vehicles
-            a_req_left_rear = -9.81
-            if left_rear_dhw > dx_res:
-                if left_rear_dv > 0:
-                    a_req_left_rear = 0
-                else:
-                    a_req_left_rear, _ = self._drac(
-                        0.0, left_rear_dhw, left_rear_v, ego_v
-                    )
+            a_req_left_rear = 0.0
+            if left_rear and left_rear_dhw > dx_res:
+                a_req_left_rear, _ = required_deceleration(
+                    left_rear_dhw, left_rear.v, ego_v
+                )
 
             # THW
             left_lead_THW = 20
             left_rear_THW = 20
 
             if ego_v > 2:
-                if surrounding_vehicles.left_lead:
+                if left_lead:
                     left_lead_THW = left_lead_dhw / ego_v
-                if surrounding_vehicles.left_rear:
-                    left_rear_THW = (
-                        left_rear_dhw / left_rear_v if left_rear_v > 0 else 20
-                    )
+                if left_rear:
+                    left_rear_THW = time_headway(left_rear_dhw, left_rear.v)
 
             # Go through criteria that prohibit a lane change
 
@@ -681,7 +571,7 @@ class HighwayPilot(Pilot):
                 return 0
 
             # Required deceleration to avoid a crash for left rear is too high
-            if surrounding_vehicles.left_rear and a_req_left_rear < a_req_limit:
+            if left_rear and a_req_left_rear < a_req_limit:
                 if not self._silent:
                     logger.debug(
                         "Adjacent lane rear vehicles' required deceleration too high"
@@ -690,7 +580,7 @@ class HighwayPilot(Pilot):
 
             # Left lead vehicle is too close, such that left lane cannot be considered free
             if (
-                surrounding_vehicles.left_lead
+                left_lead
                 and left_lead_THW < THW_front_left_lane_free
                 and left_lead_dhw < dx_min_left_lane_free
             ):
@@ -711,11 +601,7 @@ class HighwayPilot(Pilot):
 
             # Avoid undertaking
             # If there is a lead vehicle that is driving below ref_velocity, do not perform a LC to the right.
-            if (
-                surrounding_vehicles.lead
-                and self._timegap_control_active
-                and lead_v < ref_velocity
-            ):
+            if self._timegap_control_active and lead_v < ref_velocity:
                 if not self._silent:
                     logger.debug(
                         "Timegap control and lead vehicle has lower velocity than ego. Stay behind it to avoid undertaking."
@@ -724,60 +610,28 @@ class HighwayPilot(Pilot):
 
             # Check if right lane is "free"
 
-            right_lead_dhw = 999
+            right_lead = situation.right_lead
+            right_rear = situation.right_rear
 
-            if surrounding_vehicles.right_lead:
-                right_lead_vehicle = surrounding_vehicles.right_lead
-                right_lead_s, _ = self._lanelet_wrapper.from_cart_to_ref_frenet(
-                    right_lead_vehicle["x"], right_lead_vehicle["y"]
-                )
-
-                right_lead_dhw = (
-                    right_lead_s
-                    - right_lead_vehicle["length"] / 2
-                    - ego_ref_s
-                    - ego_length / 2
-                )
-
-            right_rear_dhw = 999
-            right_rear_dv = 999
-
-            if surrounding_vehicles.right_rear:
-                right_rear_vehicle = surrounding_vehicles.right_rear
-                right_rear_s, _ = self._lanelet_wrapper.from_cart_to_ref_frenet(
-                    right_rear_vehicle["x"], right_rear_vehicle["y"]
-                )
-
-                right_rear_dhw = (
-                    ego_ref_s
-                    - ego_length / 2
-                    - right_rear_s
-                    - right_rear_vehicle["length"] / 2
-                )
-                right_rear_v = right_rear_vehicle["v"]
-                right_rear_dv = ego_v - right_rear_v
+            right_lead_dhw = right_lead.gap if right_lead else 999
+            right_rear_dhw = right_rear.gap if right_rear else 999
 
             # Required decelerations for the rear vehicles
-            a_req_right_rear = -9.81
-            if right_rear_dhw > dx_res:
-                if right_rear_dv > 0:
-                    a_req_right_rear = 0
-                else:
-                    a_req_right_rear, _ = self._drac(
-                        0.0, right_rear_dhw, right_rear_v, ego_v
-                    )
+            a_req_right_rear = 0.0
+            if right_rear and right_rear_dhw > dx_res:
+                a_req_right_rear, _ = required_deceleration(
+                    right_rear_dhw, right_rear.v, ego_v
+                )
 
             # THW
             right_lead_THW = 20
             right_rear_THW = 20
 
             if ego_v > 2:
-                if surrounding_vehicles.right_lead:
+                if right_lead:
                     right_lead_THW = right_lead_dhw / ego_v
-                if surrounding_vehicles.right_rear:
-                    right_rear_THW = (
-                        right_rear_dhw / right_rear_v if right_rear_v > 0 else 20
-                    )
+                if right_rear:
+                    right_rear_THW = time_headway(right_rear_dhw, right_rear.v)
 
             # Go through criteria that prohibit a lane change
 
@@ -794,7 +648,7 @@ class HighwayPilot(Pilot):
                 return 0
 
             # Required deceleration to avoid a crash for right rear is too high
-            if surrounding_vehicles.right_rear and a_req_right_rear < a_req_limit:
+            if right_rear and a_req_right_rear < a_req_limit:
                 if not self._silent:
                     logger.debug(
                         "Adjacent lane rear vehicles' required deceleration too high"
@@ -803,7 +657,7 @@ class HighwayPilot(Pilot):
 
             # Right lead vehicle is too close, such that left lane cannot be considered free
             if (
-                surrounding_vehicles.right_lead
+                right_lead
                 and right_lead_THW < THW_front_right_lane_free
                 and right_lead_dhw < dx_min_right_lane_free
             ):
@@ -816,58 +670,6 @@ class HighwayPilot(Pilot):
             # If non of the above are true, do LC to left
             return -1
         return None
-
-    @staticmethod
-    def _drac(
-        rear_s0: float,
-        lead_s0: float,
-        rear_v0: float,
-        lead_v0: float,
-        acceleration_based: bool = False,
-        rear_a0: float = 0.0,
-        lead_a0: float = 0.0,
-    ) -> tuple[float, float]:
-        """
-        Deceleration to avoid crash (rear decelerates to avoid crash with lead).
-        """
-
-        if acceleration_based and lead_a0 < -1:
-            # TTC with acceleration
-            if lead_a0 >= rear_a0:
-                ttca = np.nan
-            else:
-                # % Time until collision (like classical TTC, but assuming constant acceleration instead of constant speed)
-                ds0 = rear_s0 - lead_s0
-                dv0 = rear_v0 - lead_v0
-                da0 = rear_a0 - lead_a0
-
-                ttca = np.sqrt(
-                    0.25 * (((2 * dv0) / da0) ** 2) - ((2 * ds0) / da0)
-                ) - 0.5 * ((2 * dv0) / da0)
-
-            if np.isnan(ttca):
-                drac = 0.0
-            else:
-                drac = (lead_v0 + lead_a0 * ttca - rear_v0) / ttca
-
-            return drac, ttca
-
-        else:  # noqa: RET505
-            # Time to collision (no acceleration involved)
-            if lead_v0 >= rear_v0:
-                tc = np.nan
-            else:
-                tc = (lead_s0 - rear_s0) / (rear_v0 - lead_v0)
-
-            # Acceleration such that rear vehicle can decelerate below (or equal to) the lead velocity at the point of crash
-            if np.isnan(tc):
-                a_req = 0.0
-            else:
-                a_req = (
-                    lead_v0 - rear_v0
-                ) / tc  # Upper limit. This barely avoids the crash!
-
-            return a_req, tc
 
     def _generate_lc_trajectory(
         self,
