@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -152,6 +153,9 @@ class SimulationCore:
         DHW, THW and TTC of the ego to its lead vehicle, infinite without one. They are
         measured from bumper to bumper and 0 when the vehicles touch.
         """
+        if not self._is_ego_on_a_lane():
+            return {"dhw": math.inf, "thw": math.inf, "ttc": math.inf}
+
         situation = TrafficSituation.perceive(
             self._observe(), EGO_ID, self._lanelet_network_wrapper
         )
@@ -197,8 +201,7 @@ class SimulationCore:
 
     def _is_ego_on_a_lane(self) -> bool:
         """
-        Only needed for the start. From then on, the ego has to cross the road boundary
-        to leave the road.
+        There is no road boundary at the end of the road and none to cross at the start.
         """
         ego = self._vehicles[EGO_ID].state
         (lanelet_ids,) = self._scenario.lanelet_network.find_lanelet_by_position(
@@ -220,7 +223,10 @@ class SimulationCore:
         status = TerminationStatus(
             timeout=self._time_step >= self._last_time_step,
             off_road=criteria.off_road
-            and self._road_boundary_collision_object.collide(ego),
+            and (
+                self._road_boundary_collision_object.collide(ego)
+                or not self._is_ego_on_a_lane()
+            ),
             goal_reached=criteria.goal_reached
             and ego.collide(self._goal_collision_object),
             standstill=criteria.standstill

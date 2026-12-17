@@ -52,6 +52,13 @@ def test_goal_close_to_the_end_of_the_road(short_road: dict):
     assert simulate(short_road).termination_reason == "goal_reached"
 
 
+def test_end_of_the_road(short_road: dict):
+    result = simulate(short_road, {"termination_criteria": {"goal_reached": False}})
+
+    assert result.termination_reason == "off_road"
+    assert result.ego_states[-1]["x"] == pytest.approx(460, abs=4)
+
+
 def test_start_off_road():
     scenario = json.loads(A2.read_text())
     scenario["ego_configuration"]["start_t"] = 20
