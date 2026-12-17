@@ -56,6 +56,18 @@ _Avoid_: Timegap, except for the set value of a controller
 **TTC** (time to collision):
 The time until a vehicle hits its **Lead** if both keep their velocities.
 
+### What a pilot does
+
+**Timegap control**:
+Keeping a set **THW** to the **Lead**. Its counterpart is velocity control, which ignores the **Lead**.
+
+**Emergency braking** (AEB):
+Braking in two stages when a collision with the **Lead** is close. It overrules all other functions.
+
+**Lane change**:
+Moving from the center of one lane to the center of an adjacent one, on a path that is planned once at the start.
+_Avoid_: Overtaking, cut-in
+
 ### What happens
 
 **Run**:

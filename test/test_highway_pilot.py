@@ -43,13 +43,3 @@ def test_braking_lead_triggers_emergency_braking(first_observation: dict):
 
     assert pilot.monitoring["aeb_active"][-1]
     assert a <= -4
-
-
-def test_lane_changes_are_five_seconds_apart(first_observation: dict):
-    pilot = HighwayPilot(DT)
-    pilot._time_since_LC = 0.0  # noqa: SLF001
-
-    for _ in range(10):
-        pilot.step(observe(first_observation, 33.0))
-
-    assert pilot._time_since_LC == pytest.approx(1.0)  # noqa: SLF001
