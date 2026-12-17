@@ -459,7 +459,6 @@ class HighwayPilot(Pilot):
         ego_v = situation.ego_v
 
         # PARAMS
-        t_limit_LC = 5  # time to wait between LCs
         v_limit_trigger_LC = (
             10.8 / 3.6
         )  # driving below ref velocity -> try to do left LC
@@ -482,13 +481,6 @@ class HighwayPilot(Pilot):
         a_req_limit = -2
 
         dx_res = 5
-
-        if self._time_since_LC:
-            self._time_since_LC += self._dt
-
-            # If LC was done recently, do not do another one
-            if self._time_since_LC < t_limit_LC:
-                return 0
 
         # If velocity is too small, no lane change shall be performed
 
