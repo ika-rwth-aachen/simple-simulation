@@ -15,11 +15,18 @@ class TerminationStatus:
         return asdict(self)
 
     def is_terminated(self) -> bool:
-        termination_factors = (
-            self.is_offroad,
-            self.is_collision,
-            self.is_time_out,
-            self.is_goal_reached,
-            self.is_standstill,
+        return self.reason is not None
+
+    @property
+    def reason(self) -> str | None:
+        """
+        The first reason that applies, in the order of the fields.
+        """
+        reasons = (
+            "is_offroad",
+            "is_collision",
+            "is_time_out",
+            "is_goal_reached",
+            "is_standstill",
         )
-        return any(termination_factors)
+        return next((name for name in reasons if getattr(self, name)), None)

@@ -6,10 +6,12 @@ import orjson
 from loguru import logger
 from simple_scenario import Scenario
 from time import time
+from contextlib import ExitStack
 from pathlib import Path
 
 from ..configuration import Configuration
 from ..pilots import PILOTS, HighwayPilot
+from ..recording import LiveWindow, VideoFile
 from ..simulation_core import SimulationCore
 
 
@@ -101,8 +103,6 @@ class SingleSimulationManager:
         simulation_core = SimulationCore(
             self._scenario,
             configuration=self._config,
-            live_plot=self._live_plot,
-            write_video_path=self._video_dir,
             i_job=self._i_job,
         )
 
@@ -122,29 +122,24 @@ class SingleSimulationManager:
         t0 = time()
 
         info_list = []
-        elapsed_time_steps = 0
-        done = False
-        while not done:
-            self._log_info(f"Step main loop at time_step {elapsed_time_steps}")
+        with ExitStack() as exit_stack:
+            recorders = []
+            if self._live_plot:
+                recorders.append(exit_stack.enter_context(LiveWindow()))
+            if self._save_video:
+                video_file = self._video_dir / f"{self.scenario_name}.mp4"
+                recorders.append(exit_stack.enter_context(VideoFile(video_file)))
 
-            # Collect actions from pilots
-            self._log_info("Step pilots")
-            cur_actions = {}
-            for obj_id, pilot in pilots.items():
-                cur_actions[obj_id] = pilot.step(obs)
-                self._log_info(
-                    f"Step pilot of '{obj_id}' ({pilot.__class__.__name__}) -> action: ({cur_actions[obj_id][0]:.3f}, {cur_actions[obj_id][1]:.3f})"
-                )
+            done = False
+            while not done:
+                actions = {
+                    vehicle_id: pilot.step(obs) for vehicle_id, pilot in pilots.items()
+                }
+                obs, _, done, info = simulation_core.step(actions)
+                info_list.append(info)
 
-            # Update simulation core
-            self._log_info("Step SimulationCore")
-            obs, _, done, info = simulation_core.step(cur_actions)
-
-            info_list.append(info)
-            elapsed_time_steps += 1
-
-        # Reset again to make sure the video is saved properly
-        simulation_core.reset(visualize=False)
+                for recorder in recorders:
+                    recorder.record(simulation_core.scene)
 
         execution_time = time() - t0
         self._log_info("Simluation done")
@@ -154,14 +149,8 @@ class SingleSimulationManager:
             f"Execution time: {execution_time:.2f}s, simulated time: {simulated_time:.2f}s, fps: {fps:.2f}"
         )
 
-        # Reason
-        termination_reason = next(
-            name for name, status in info["termination_status"].items() if status
-        )
-        available_termination_reasons = list(info["termination_status"].keys())
-        self._log_info(
-            f"Termination reason: {termination_reason} (from: {available_termination_reasons})"
-        )
+        termination_reason = simulation_core.scene.termination_reason
+        self._log_info(f"Termination reason: {termination_reason}")
 
         if self._monitor_pilots:
             for obj_id, pilot in pilots.items():
@@ -184,7 +173,7 @@ class SingleSimulationManager:
         for cur_observations, cur_actions in zip(
             simulation_core.observation_list[:-1],
             simulation_core.action_list,
-            strict=False,
+            strict=True,
         ):
             cur_ego_observation = cur_observations["dynamic_objects"]["ego"]
             cur_ego_action = cur_actions["ego"]

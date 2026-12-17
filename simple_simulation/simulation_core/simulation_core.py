@@ -1,17 +1,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-import cv2
-import matplotlib as mpl
 import numpy as np
-from commonroad.visualization.draw_params import (
-    LaneletNetworkParams,
-    LaneletParams,
-    ShapeParams,
-)
 from commonroad_dc import pycrcc
 from commonroad_dc.boundary import boundary
 from commonroad_dc.collision.trajectory_queries.trajectory_queries import (
@@ -23,12 +15,14 @@ from simple_scenario import Scenario
 from simple_simulation.configuration import EGO_ID, TRAJECTORY_MODEL, Configuration
 
 from .commonroad_vehicle_model import CommonRoadVehicleModel
-from .situation_renderer import SituationRenderer
+from .scene import Scene
 from .termination_status import TerminationStatus
 from .trajectory_vehicle_model import TrajectoryVehicleModel
 from .vehicle_state import VehicleState
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from commonroad.scenario.obstacle import DynamicObstacle
     from commonroad.scenario.state import State
 
@@ -46,9 +40,6 @@ class SimulationCore:
         self,
         scenario_or_config: str | Path | dict | Scenario,
         configuration: Configuration | None = None,
-        live_plot: bool = False,
-        write_video_path: str | None = None,
-        write_video_fps: float = 40.0,
         i_job: int | None = None,
         silent: bool = False,
     ) -> None:
@@ -89,17 +80,9 @@ class SimulationCore:
         self._ego_vehicle_collision_object = None
         self._object_vehicle_collision_objects = None
 
-        # Visualization
-        self._live_plot = live_plot
-        self._write_video_path = write_video_path
-        self._video_writer = None
-        self._video_fps = write_video_fps
-        self._video_shape = None
-        self._cr_renderer = SituationRenderer()
-
-        # Cache
-        self._action_list = []
-        self._obs_list = []
+        # History
+        self._action_list = None
+        self._obs_list = None
 
     @property
     def action_list(self) -> list:
@@ -114,16 +97,28 @@ class SimulationCore:
         """The actor of every vehicle, available after reset()."""
         return dict(self._actors)
 
-    def reset(self, visualize: bool = False) -> dict:
+    @property
+    def scene(self) -> Scene:
+        """What is visible at the current time step, available after reset()."""
+        return Scene(
+            scenario_name=self._scenario_name,
+            time_step=self._time_step,
+            dt=self._dt,
+            lanelet_network=self._scenario.lanelet_network,
+            goal=self._planning_problem.goal.state_list[0].position,
+            vehicles={
+                vehicle_id: vehicle_dynamics_object.observation
+                for vehicle_id, vehicle_dynamics_object in self._vehicle_dynamics_objects.items()
+            },
+            termination_reason=self._termination_status.reason,
+        )
+
+    def reset(self) -> dict:
         if self._verbose:
             logger.info("{}Reset {}", self._get_job_str(), self.__class__.__name__)
 
-        cv2.destroyAllWindows()
-
-        if self._video_writer:
-            if self._verbose:
-                logger.info("Finish video")
-            self._video_writer.release()
+        self._action_list = []
+        self._obs_list = []
 
         # Load simple scenario (lazy loading)
         simple_scenario = Scenario.from_x(self._scenario_or_config)
@@ -157,9 +152,6 @@ class SimulationCore:
         self._obs_list.append(obs)
 
         self._update_collision_objects()
-
-        if visualize:
-            self._show()
 
         return obs
 
@@ -201,8 +193,6 @@ class SimulationCore:
         self._update_collision_objects()
         done = self._check_termination()
         info = self._create_info_dict()
-
-        self._show()
 
         return obs, reward, done, info
 
@@ -439,175 +429,3 @@ class SimulationCore:
         if self._i_job is not None:
             job_str = f"Job {self._i_job:05d}: "
         return job_str
-
-    def _show(self) -> None:  # noqa: PLR0912
-        debug_image = False
-
-        if not self._live_plot and not self._write_video_path and not debug_image:
-            return
-
-        id_fontsize = 2
-
-        self._scenario.lanelet_network.draw(
-            self._cr_renderer,
-            LaneletNetworkParams(lanelet=LaneletParams(fill_lanelet=False)),
-        )
-
-        # Draw goal position
-        self._goal_region_collision_object.draw(
-            self._cr_renderer,
-            draw_params=ShapeParams(facecolor="red", edgecolor="red", zorder=20),
-        )
-
-        # Draw ego vehicle
-        self._ego_vehicle_collision_object.draw(
-            self._cr_renderer,
-            draw_params=ShapeParams(facecolor="blue", edgecolor="blue", zorder=30),
-        )
-
-        # Draw object vehicles
-        for obj in self._object_vehicle_collision_objects.values():
-            obj.draw(
-                self._cr_renderer,
-                draw_params=ShapeParams(
-                    facecolor="green", edgecolor="green", zorder=30
-                ),
-            )
-
-        # Draw ids
-        for do_id, obj in self._vehicle_dynamics_objects.items():
-            if do_id == "ego":
-                center = self._ego_vehicle_collision_object.center()
-            else:
-                center = self._object_vehicle_collision_objects[do_id].center()
-
-            id_label = mpl.text.Text(
-                center[0],
-                center[1],
-                f"{do_id} | {obj.state.v * 3.6:.0f} km/h",
-                fontsize=id_fontsize,
-                zorder=31,
-            )
-            self._cr_renderer.static_artists.append(id_label)
-
-        # To draw the road boundaries used to calculate off-road
-        # self._road_inclusion_polygon_group.draw(self._cr_renderer)  # noqa: ERA001
-        # self._road_boundary_collision_object.draw(self._cr_renderer)  # noqa: ERA001
-
-        # Set plot limits (maybe not adapted to all road widths)
-        visible_range_ego_x = 300
-        visible_range_ego_y = 25
-
-        ego_state = self._vehicle_dynamics_objects["ego"].state
-        ego_x = ego_state.x
-        ego_y = ego_state.y
-        ego_theta = ego_state.theta
-
-        local_xmin = ego_x - visible_range_ego_x * np.cos(ego_theta)
-        local_xmax = ego_x + visible_range_ego_x * np.cos(ego_theta)
-
-        local_ymin = ego_y - visible_range_ego_y * np.sin(ego_theta + np.pi / 2)
-        local_ymax = ego_y + visible_range_ego_y * np.sin(ego_theta + np.pi / 2)
-
-        plot_lims = [local_xmin, local_xmax, local_ymin, local_ymax]
-
-        fsize = (9, 9)
-
-        if debug_image:
-            filename = "test.jpg"
-        else:
-            filename = None
-
-        render_frame = self._cr_renderer.render(
-            show=False,
-            keep_static_artists=False,
-            mode="rgb_array",
-            figsize=fsize,
-            plot_limits=plot_lims,
-            filename=filename,
-        )
-
-        render_frame = render_frame.astype(np.float32)
-
-        # Add frame number + termination reason
-        termination_reason = ""
-        if self._termination_status.is_terminated():
-            termination_reason = next(
-                name
-                for name, status in self._termination_status.asdict().items()
-                if status
-            )
-
-        cv2.putText(
-            render_frame,
-            f"{self._time_step} ({self._time_step * self._dt:.1f}s) {termination_reason}",
-            (0, 25),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            1,
-            color=[0, 0, 0],
-            thickness=1,
-            lineType=cv2.LINE_AA,
-        )
-
-        render_frames = [render_frame]
-
-        if render_frames is None:
-            cv2.destroyAllWindows()
-
-            if self._video_writer:
-                self._video_writer.release()
-
-            return
-
-        render_frame = render_frames[0]
-
-        if self._live_plot:
-            cv2.imshow(
-                self._scenario_name,
-                cv2.cvtColor(render_frame, cv2.COLOR_RGB2BGR).astype(np.uint8),
-            )
-
-            # Press Q on keyboard to  exit
-            if cv2.waitKey(1) & 0xFF == ord("q"):
-                return
-
-        if self._write_video_path:
-            if self._video_writer is None:
-                self._video_shape = render_frame.shape[:2]
-
-                if self._write_video_path.is_dir():
-                    video_dir = Path(self._write_video_path)
-                    video_file = video_dir / f"{self._scenario_name}.mp4"
-                else:
-                    video_file = Path(self._write_video_path)
-                    video_dir = video_file.parent
-                if not video_dir.exists():
-                    video_dir.mkdir(parents=True)
-
-                codec = "avc1"  # generated videos can be watched in a web browser or in VSCode, but not in default opencv installation (need to build opencv from sources); if you use default opencv installation, use "mp4v" instead, because with "avc1" no video will be created at all
-
-                # Delete old video
-                video_file.unlink(missing_ok=True)
-
-                while not video_file.exists():
-                    self._video_writer = cv2.VideoWriter(
-                        str(video_file),
-                        cv2.VideoWriter_fourcc(*codec),  # avc1 for webvideos
-                        self._video_fps,
-                        (int(self._video_shape[1]), int(self._video_shape[0])),
-                        True,
-                    )
-                    if codec == "mp4v" and not video_file.exists():
-                        msg = "Tried to use codec 'mp4v' after 'avc1', but both did not work."
-                        raise RuntimeError(msg)
-
-                    codec = "mp4v"
-
-            if self._video_shape != render_frame.shape[:2]:
-                raise Exception
-
-            render_frame_video = cv2.cvtColor(render_frame, cv2.COLOR_RGBA2BGR).astype(
-                np.uint8
-            )
-
-            self._video_writer.write(render_frame_video)
