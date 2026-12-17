@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import asdict
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -10,6 +11,7 @@ from simple_scenario import Scenario
 
 from simple_simulation.configuration import EGO_ID, TRAJECTORY_MODEL, Configuration
 from simple_simulation.traffic_situation import TrafficSituation
+from simple_simulation.vehicle import VehicleParameters
 
 from .commonroad_vehicle_model import CommonRoadVehicleModel
 from .scene import Scene
@@ -67,6 +69,13 @@ class SimulationCore:
             )
         }
 
+        self._vehicle_parameters = {
+            EGO_ID: VehicleParameters.from_scenario(simple_scenario.ego_configuration)
+        } | {
+            vehicle.id: VehicleParameters.from_scenario(vehicle)
+            for vehicle in simple_scenario.vehicles
+        }
+
         configuration = configuration or Configuration()
         self._criteria = configuration.termination_criteria
         self._actors = configuration.actors(self._dynamic_obstacles)
@@ -95,6 +104,10 @@ class SimulationCore:
         return dict(self._actors)
 
     @property
+    def vehicle_parameters(self) -> dict[str | int, VehicleParameters]:
+        return dict(self._vehicle_parameters)
+
+    @property
     def termination_status(self) -> TerminationStatus:
         return self._termination_status
 
@@ -107,7 +120,7 @@ class SimulationCore:
             lanelet_network=self._scenario.lanelet_network,
             goal=self._goal,
             vehicles={
-                vehicle_id: vehicle.observation
+                vehicle_id: vehicle.state
                 for vehicle_id, vehicle in self._vehicles.items()
             },
             termination_reason=self._termination_status.reason,
@@ -165,16 +178,18 @@ class SimulationCore:
     def _create_vehicle(
         self, vehicle_id: str | int, actor: Actor
     ) -> VehicleDynamicsObject:
+        parameters = self._vehicle_parameters[vehicle_id]
+
         if actor.dynamics_model == TRAJECTORY_MODEL:
             dynamic_obstacle = self._dynamic_obstacles[vehicle_id]
             return TrajectoryVehicleModel(
-                0,
-                _to_vehicle_state(dynamic_obstacle.initial_state),
-                self._dt,
-                state_list_after_initial_step=[
-                    _to_vehicle_state(state)
-                    for state in dynamic_obstacle.prediction.trajectory.state_list
-                ],
+                [
+                    _to_vehicle_state(state, parameters)
+                    for state in (
+                        dynamic_obstacle.initial_state,
+                        *dynamic_obstacle.prediction.trajectory.state_list,
+                    )
+                ]
             )
 
         if vehicle_id == EGO_ID:
@@ -183,10 +198,7 @@ class SimulationCore:
             initial_state = self._dynamic_obstacles[vehicle_id].initial_state
 
         return CommonRoadVehicleModel(
-            0,
-            _to_vehicle_state(initial_state),
-            self._dt,
-            vehicle_dynamics_model_name=actor.dynamics_model,
+            _to_vehicle_state(initial_state, parameters), self._dt, parameters
         )
 
     def _observe(self) -> dict:
@@ -194,7 +206,7 @@ class SimulationCore:
             "general": {"dt": self._dt},
             "road": {"lanelet_map": self._scenario.lanelet_network},
             "dynamic_objects": {
-                vehicle_id: vehicle.observation.asdict(filter_non_available=True)
+                vehicle_id: asdict(vehicle.state)
                 for vehicle_id, vehicle in self._vehicles.items()
             },
         }
@@ -239,13 +251,15 @@ class SimulationCore:
         return status
 
 
-def _to_vehicle_state(state: State) -> VehicleState:
+def _to_vehicle_state(state: State, parameters: VehicleParameters) -> VehicleState:
     return VehicleState(
         x=state.position[0],
         y=state.position[1],
         delta=0.0,
         v=state.velocity,
         theta=state.orientation,
+        length=parameters.length,
+        width=parameters.width,
     )
 
 

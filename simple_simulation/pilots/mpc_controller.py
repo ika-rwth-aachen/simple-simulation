@@ -6,10 +6,11 @@ from typing import TYPE_CHECKING
 import casadi
 import do_mpc
 import numpy as np
-from vehiclemodels.parameters_vehicle2 import parameters_vehicle2
 
 if TYPE_CHECKING:
     import casadi.tools as castools
+
+    from simple_simulation.vehicle import VehicleParameters
 
     from .acc import LongitudinalTarget
     from .lane_keeping import ReferencePath
@@ -50,6 +51,7 @@ class MpcController:
     def __init__(
         self,
         dt: float,
+        vehicle: VehicleParameters,
         min_timegap: float,
         min_gap: float,
         weights: CostWeights | None = None,
@@ -60,13 +62,11 @@ class MpcController:
         use_ma27: Use MA27 as the linear solver, which needs the HSL library.
         """
         self._dt = dt
+        self._vehicle = vehicle
         self._min_timegap = min_timegap
         self._min_gap = min_gap
         self._weights = weights or CostWeights()
         self._use_ma27 = use_ma27
-
-        vehicle_parameters = parameters_vehicle2()
-        self._wheelbase = vehicle_parameters.a + vehicle_parameters.b
 
         # Values of the time-varying parameters, one per time step of the horizon
         self._reference = {}
@@ -156,7 +156,7 @@ class MpcController:
         model.set_rhs("p_y", v * casadi.sin(theta))
         model.set_rhs("delta", delta_v)
         model.set_rhs("v", a)
-        model.set_rhs("theta", (v / self._wheelbase) * casadi.tan(delta))
+        model.set_rhs("theta", (v / self._vehicle.wheelbase) * casadi.tan(delta))
         model.set_rhs("dhw", casadi.if_else(is_without_lead, 0.0, lead_v_pred - v))
 
         # The only formulation of the errors, for the solver and for the monitoring.

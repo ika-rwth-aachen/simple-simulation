@@ -1,13 +1,22 @@
 import numpy as np
 import pytest
+from commonroad.common.solution import VehicleType
 
 from simple_simulation.pilots.acc import LongitudinalTarget
 from simple_simulation.pilots.lane_keeping import ReferencePath
 from simple_simulation.pilots.mpc_controller import CostWeights, MpcController
 from simple_simulation.traffic_situation import Neighbour
+from simple_simulation.vehicle import VehicleParameters
 
 DT = 0.1
 N = MpcController.N_HORIZON
+VEHICLE = VehicleParameters(
+    dynamics_type=VehicleType.BMW_320i,
+    length=4.5,
+    width=1.6,
+    front_axle=1.2,
+    rear_axle=1.4,
+)
 
 EGO = {"x": 0.0, "y": 0.0, "delta": 0.0, "v": 20.0, "theta": 0.02}
 # 1 m left of the ego
@@ -22,7 +31,9 @@ BEHIND_LEAD = LongitudinalTarget(velocity=25.0, lead=Neighbour("lead", 30.0, 15.
 def control(
     target: LongitudinalTarget, weights: CostWeights | None = None
 ) -> tuple[MpcController, tuple[float, float]]:
-    controller = MpcController(DT, min_timegap=1.6, min_gap=3.0, weights=weights)
+    controller = MpcController(
+        DT, VEHICLE, min_timegap=1.6, min_gap=3.0, weights=weights
+    )
     return controller, controller.make_step(EGO, PATH, target)
 
 

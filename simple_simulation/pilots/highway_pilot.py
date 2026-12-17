@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 
 from simple_scenario import LaneletNetworkWrapper
@@ -13,6 +15,9 @@ from .lane_keeping import follow_lane
 from .mpc_controller import MpcController
 from .pilot import Pilot
 
+if TYPE_CHECKING:
+    from simple_simulation.vehicle import VehicleParameters
+
 
 class HighwayPilot(Pilot):
     """
@@ -21,14 +26,19 @@ class HighwayPilot(Pilot):
     Based on logic from: https://github.com/l3pilot/l3pilot-aeb-adf (MIT License)
     """
 
-    def __init__(self, dt: float = 0.1, ego_id: str | int = "ego") -> None:
-        super().__init__(dt, ego_id)
+    def __init__(
+        self, dt: float, vehicle: VehicleParameters, ego_id: str | int = "ego"
+    ) -> None:
+        super().__init__(dt, vehicle, ego_id)
 
         self._acc = AdaptiveCruiseControl()
         self._aeb = EmergencyBraking(self._dt)
         self._lane_change_assist = LaneChangeAssist(self._dt, MpcController.N_HORIZON)
         self._mpc_controller = MpcController(
-            self._dt, min_timegap=self._acc.MIN_TIMEGAP, min_gap=self._acc.MIN_GAP
+            self._dt,
+            vehicle,
+            min_timegap=self._acc.MIN_TIMEGAP,
+            min_gap=self._acc.MIN_GAP,
         )
 
         self._road = None

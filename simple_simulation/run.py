@@ -43,7 +43,9 @@ def simulate(
         core = SimulationCore(scenario, Configuration.load(config))
         observation = core.reset()
         pilots = {
-            vehicle_id: PILOTS[actor.pilot](core.dt, ego_id=vehicle_id)
+            vehicle_id: PILOTS[actor.pilot](
+                core.dt, core.vehicle_parameters[vehicle_id], ego_id=vehicle_id
+            )
             for vehicle_id, actor in core.actors.items()
             if actor.is_driven
         }

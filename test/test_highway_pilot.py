@@ -6,12 +6,21 @@ from simple_simulation.pilots import HighwayPilot
 from simple_simulation.simulation_core import SimulationCore
 
 DATA_DIR = Path(__file__).parent / "test_data"
-DT = 0.1
 
 
 @pytest.fixture(scope="module")
-def first_observation() -> dict:
-    return SimulationCore(DATA_DIR / "challenger_a" / "a2.json").reset()
+def core() -> SimulationCore:
+    return SimulationCore(DATA_DIR / "challenger_a" / "a2.json")
+
+
+@pytest.fixture(scope="module")
+def first_observation(core: SimulationCore) -> dict:
+    return core.reset()
+
+
+@pytest.fixture
+def pilot(core: SimulationCore) -> HighwayPilot:
+    return HighwayPilot(core.dt, core.vehicle_parameters["ego"])
 
 
 def observe(first_observation: dict, ego_v: float, **leads: tuple[float, float]):
@@ -26,18 +35,18 @@ def observe(first_observation: dict, ego_v: float, **leads: tuple[float, float])
     }
 
 
-def test_new_lead_does_not_trigger_emergency_braking(first_observation: dict):
-    pilot = HighwayPilot(DT)
-
+def test_new_lead_does_not_trigger_emergency_braking(
+    pilot: HighwayPilot, first_observation: dict
+):
     pilot.step(observe(first_observation, 30.0, first=(90.0, 27.0)))
     pilot.step(observe(first_observation, 30.0, second=(90.0, 20.0)))
 
     assert not pilot.monitoring["aeb_active"].any()
 
 
-def test_braking_lead_triggers_emergency_braking(first_observation: dict):
-    pilot = HighwayPilot(DT)
-
+def test_braking_lead_triggers_emergency_braking(
+    pilot: HighwayPilot, first_observation: dict
+):
     pilot.step(observe(first_observation, 30.0, lead=(30.0, 21.0)))
     _, a = pilot.step(observe(first_observation, 30.0, lead=(29.0, 20.0)))
 

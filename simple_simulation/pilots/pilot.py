@@ -6,14 +6,23 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import numpy as np
 
+    from simple_simulation.vehicle import VehicleParameters
+
 
 class Pilot(ABC):
     """
     Drives exactly one vehicle.
     """
 
-    def __init__(self, dt: float, ego_id: str | int = "ego") -> None:
+    def __init__(
+        self, dt: float, vehicle: VehicleParameters, ego_id: str | int = "ego"
+    ) -> None:
+        """
+        vehicle: The vehicle to drive.
+        ego_id: Its id in the observations.
+        """
         self._dt = dt
+        self._vehicle = vehicle
         self._ego_id = ego_id
 
     @property
