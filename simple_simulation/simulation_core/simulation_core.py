@@ -116,11 +116,13 @@ class SimulationCore:
         Go back to time step 0 and return the first observation.
         """
         self._time_step = 0
-        self._termination_status = TerminationStatus()
         self._vehicles = {
             vehicle_id: self._create_vehicle(vehicle_id, actor)
             for vehicle_id, actor in self._actors.items()
         }
+        self._termination_status = TerminationStatus(
+            off_road=self._criteria.off_road and not self._is_ego_on_a_lane()
+        )
 
         return self._observe()
 
@@ -219,6 +221,17 @@ class SimulationCore:
                 for vehicle_id, vehicle in self._vehicles.items()
             },
         }
+
+    def _is_ego_on_a_lane(self) -> bool:
+        """
+        Only needed for the start. From then on, the ego has to cross the road boundary
+        to leave the road.
+        """
+        ego = self._vehicles[EGO_ID].state
+        (lanelet_ids,) = self._scenario.lanelet_network.find_lanelet_by_position(
+            [np.array([ego.x, ego.y])]
+        )
+        return len(lanelet_ids) > 0
 
     def _check_termination(self) -> TerminationStatus:
         collision_objects = {

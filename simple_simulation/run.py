@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import multiprocessing as mp
 from contextlib import nullcontext
 from functools import partial
@@ -48,6 +49,9 @@ def simulate(
         }
         logger.info("Simulate scenario {}", core.scenario_name)
 
+        if recorder is not None:
+            recorder.record(core.scene)
+
         ego_states = []
         metrics = []
         while core.termination_status.reason is None:
@@ -78,7 +82,7 @@ def simulate(
         termination_time_step=core.time_step,
         collision_vehicle_id=core.termination_status.collision_vehicle_id,
         **{
-            f"{name}_min": min(values[name] for values in metrics)
+            f"{name}_min": min((values[name] for values in metrics), default=math.inf)
             for name in ("dhw", "thw", "ttc")
         },
         ego_states=ego_states,

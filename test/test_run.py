@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import cv2
 import pytest
 from simple_scenario import Scenario
 
@@ -29,6 +30,17 @@ def test_commonroad_file():
     result = simulate(XML)
 
     assert result.termination_reason is not None
+
+
+def test_start_off_road():
+    scenario = json.loads(A2.read_text())
+    scenario["ego_configuration"]["start_t"] = 20
+
+    result = simulate(scenario)
+
+    assert result.termination_reason == "off_road"
+    assert result.termination_time_step == 0
+    assert result.ego_states == []
 
 
 def test_ego_states():
@@ -63,10 +75,13 @@ def test_plot(tmp_path: Path):
     }
 
 
-def test_video(tmp_path: Path):
-    simulate(A2, recorder=VideoFile(tmp_path / "a2.mp4"))
+def test_video_shows_every_time_step(tmp_path: Path):
+    file = tmp_path / "a2.mp4"
 
-    assert (tmp_path / "a2.mp4").stat().st_size > 0
+    result = simulate(A2, recorder=VideoFile(file))
+
+    n_images = cv2.VideoCapture(str(file)).get(cv2.CAP_PROP_FRAME_COUNT)
+    assert n_images == result.termination_time_step + 1
 
 
 @pytest.mark.parametrize("n_workers", [1, 2])
