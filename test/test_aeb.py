@@ -35,6 +35,17 @@ def test_brakes_in_two_stages(lead: Neighbour, stage_2: float):
     assert accelerations == pytest.approx([-4.0] * STAGE_1_STEPS + [stage_2])
 
 
+def test_brakes_in_a_collision():
+    aeb = EmergencyBraking(DT)
+    overlapping = Neighbour("lead", -1.0, 15.0)
+
+    accelerations = [
+        aeb.update(20.0, overlapping, 0.0) for _ in range(STAGE_1_STEPS + 1)
+    ]
+
+    assert accelerations == [-4.0] * STAGE_1_STEPS + [-6.0]
+
+
 def test_brakes_for_a_braking_lead():
     lead = Neighbour("lead", 20.0, 20.0)
 

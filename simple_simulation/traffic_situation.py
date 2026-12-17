@@ -128,10 +128,14 @@ def required_deceleration(
 ) -> tuple[float, float]:
     """
     The acceleration (<= 0) that the rear vehicle needs to just avoid the crash, and the
-    time until the crash if it does nothing (infinite if there is none).
+    time until the crash if it does nothing (infinite if there is none). In a collision,
+    no deceleration is enough.
 
     The braking of the lead is only considered if it is stronger than 1 m/s^2.
     """
+    if gap <= 0:
+        return -math.inf, 0.0
+
     dv = rear_v - lead_v
 
     if lead_a < -1:
@@ -145,8 +149,6 @@ def required_deceleration(
 
     if math.isinf(ttc):
         return 0.0, ttc
-    if ttc == 0:
-        return -math.inf, ttc
 
     v_at_crash = lead_v + (lead_a * ttc if lead_a < -1 else 0.0)
     return (v_at_crash - rear_v) / ttc, ttc

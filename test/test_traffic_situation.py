@@ -129,6 +129,12 @@ def test_required_deceleration(
     assert actual == pytest.approx((deceleration, ttc))
 
 
+@pytest.mark.parametrize("lead_v", [10.0, 20.0, 30.0])
+@pytest.mark.parametrize("gap", [0.0, -1.0])
+def test_no_deceleration_is_enough_in_a_collision(gap: float, lead_v: float):
+    assert required_deceleration(gap, 20.0, lead_v) == (-math.inf, 0.0)
+
+
 def test_time_headway_of_a_standing_vehicle():
     assert time_headway(10, 0) == math.inf
     assert time_headway(0, 0) == 0
