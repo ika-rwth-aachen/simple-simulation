@@ -15,7 +15,7 @@ class TestChallengerA:
         "a0": "is_goal_reached",
         "a1": "is_standstill",
         "a2": "is_collision",
-        "a3": "is_goal_reached",
+        "a3": "is_standstill",
         "a4": "is_goal_reached",
         "a5": "is_goal_reached",
         "standstill": "is_standstill",
