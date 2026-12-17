@@ -199,11 +199,6 @@ class LaneChangeAssist:
             extension = follow_lane(
                 road, lanelet_id, path_s[-1], velocity * self._dt, n_missing
             )
-            # Rounds the points to cm once more
-            points = road.point_array_from_llt_frenet_to_cart(
-                lanelet_id,
-                road.point_array_from_cart_to_llt_frenet(lanelet_id, points),
-            )
             points = np.concatenate((points, extension.points))
             headings = np.concatenate((headings, extension.headings))
 
