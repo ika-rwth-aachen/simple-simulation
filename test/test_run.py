@@ -26,6 +26,13 @@ def test_scenario_sources(scenario: str | Path | dict | Scenario):
     assert result.collision_vehicle_id == 0
 
 
+def test_distance_is_zero_in_a_collision():
+    result = simulate(A2)
+
+    assert result.termination_reason == "collision"
+    assert result.dhw_min == result.thw_min == result.ttc_min == 0
+
+
 def test_commonroad_file():
     result = simulate(XML)
 

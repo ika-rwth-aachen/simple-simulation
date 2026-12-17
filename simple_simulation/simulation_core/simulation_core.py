@@ -148,7 +148,8 @@ class SimulationCore:
     @property
     def metrics(self) -> dict[str, float]:
         """
-        DHW, THW and TTC of the ego to its lead vehicle, infinite without one.
+        DHW, THW and TTC of the ego to its lead vehicle, infinite without one. They are
+        measured from bumper to bumper and 0 when the vehicles touch.
         """
         dhw = np.inf
         thw = np.inf
@@ -175,13 +176,14 @@ class SimulationCore:
                 ego_llt_id, lead_vehicle["x"], lead_vehicle["y"]
             )
 
-            dhw = np.round(lead_s - ego_s, 2)
-            thw = np.round(dhw / ego_obs["v"], 4) if ego_obs["v"] > 0 else np.inf
+            half_lengths = (ego_obs["length"] + lead_vehicle["length"]) / 2
+            dhw = max(0.0, lead_s - ego_s - half_lengths)
+            thw = dhw / ego_obs["v"] if ego_obs["v"] > 0 else np.inf
 
             dv = ego_obs["v"] - lead_vehicle["v"]
 
             if dv > 0:
-                ttc = np.round(dhw / dv, 4)
+                ttc = dhw / dv
 
         return {"dhw": float(dhw), "thw": float(thw), "ttc": float(ttc)}
 
