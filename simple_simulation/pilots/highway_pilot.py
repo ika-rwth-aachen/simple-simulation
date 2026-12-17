@@ -36,7 +36,7 @@ class HighwayPilot(Pilot):
         self._min_dhw_safety = 3  # m
         self._timegap_control_active = True  # Timegap control is active from the beginning. This is safer, because there could already be a close lead vehicle. If not, it wil be deactivated right away.
         self._should_activate_timegap_control = False
-        self._prev_lead_v = None
+        self._prev_lead = None  # Id and velocity
 
         # AEB
         self._aeb_active = False
@@ -152,10 +152,17 @@ class HighwayPilot(Pilot):
 
             cur_lead_v = lead_vehicle["v"]
 
-            if self._prev_lead_v is not None:
-                cur_lead_a = (cur_lead_v - self._prev_lead_v) / self._dt
+            # The acceleration is only known if the same vehicle was the lead before
+            lead_id = next(
+                do_id
+                for do_id, do_obj in other_dynamic_objects.items()
+                if do_obj is lead_vehicle
+            )
+            if self._prev_lead is not None and self._prev_lead[0] == lead_id:
+                cur_lead_a = (cur_lead_v - self._prev_lead[1]) / self._dt
             else:
                 cur_lead_a = 0.0
+            self._prev_lead = (lead_id, cur_lead_v)
 
             if self._timegap_control_active:
                 # If timegap control is already active, it should only be deactivated if the lead vehicle is driver faster than the ref_velocity of the ego
@@ -181,8 +188,6 @@ class HighwayPilot(Pilot):
                 cur_lead_v = -1.0
                 cur_lead_a = 0.0
                 self._timegap_control_active = False
-
-            self._prev_lead_v = cur_lead_v
 
         # AEB
         lead_vehicle_present = (
