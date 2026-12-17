@@ -651,7 +651,7 @@ class HighwayPilot(Pilot):
                     a_req_left_rear = 0
                 else:
                     a_req_left_rear, _ = self._drac(
-                        left_rear_s, ego_ref_s, left_rear_v, ego_v
+                        0.0, left_rear_dhw, left_rear_v, ego_v
                     )
 
             # THW
@@ -662,7 +662,9 @@ class HighwayPilot(Pilot):
                 if surrounding_vehicles.left_lead:
                     left_lead_THW = left_lead_dhw / ego_v
                 if surrounding_vehicles.left_rear:
-                    left_rear_THW = left_rear_dhw / left_rear_v
+                    left_rear_THW = (
+                        left_rear_dhw / left_rear_v if left_rear_v > 0 else 20
+                    )
 
             # Go through criteria that prohibit a lane change
 
@@ -746,7 +748,12 @@ class HighwayPilot(Pilot):
                     right_rear_vehicle["x"], right_rear_vehicle["y"]
                 )
 
-                right_rear_dhw = ego_ref_s - right_rear_s
+                right_rear_dhw = (
+                    ego_ref_s
+                    - ego_length / 2
+                    - right_rear_s
+                    - right_rear_vehicle["length"] / 2
+                )
                 right_rear_v = right_rear_vehicle["v"]
                 right_rear_dv = ego_v - right_rear_v
 
@@ -757,7 +764,7 @@ class HighwayPilot(Pilot):
                     a_req_right_rear = 0
                 else:
                     a_req_right_rear, _ = self._drac(
-                        right_rear_s, ego_ref_s, right_rear_v, ego_v
+                        0.0, right_rear_dhw, right_rear_v, ego_v
                     )
 
             # THW
