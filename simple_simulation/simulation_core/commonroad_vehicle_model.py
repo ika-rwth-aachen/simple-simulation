@@ -24,6 +24,9 @@ class CommonRoadVehicleModel(VehicleDynamicsObject):
     st: single-track model with tire slip
     mb: multi-body model, much slower than the others
 
+    The position of ks belongs to the rear axle, that of st and mb to the center of
+    mass, which counts as the center of the vehicle.
+
     https://gitlab.lrz.de/tum-cps/commonroad-vehicle-models
     """
 
@@ -41,9 +44,18 @@ class CommonRoadVehicleModel(VehicleDynamicsObject):
             VehicleModel[model_name.upper()], parameters.dynamics_type
         )
 
+        # Distance from the position of the model to the center of the vehicle
+        self._offset = parameters.rear_axle if model_name == "ks" else 0.0
+
         # The first values are the same in all models
         state = initial_state
-        common_values = [state.x, state.y, state.delta, state.v, state.theta]
+        common_values = [
+            state.x - self._offset * np.cos(state.theta),
+            state.y - self._offset * np.sin(state.theta),
+            state.delta,
+            state.v,
+            state.theta,
+        ]
         # The scenario does not contain the yaw rate and the slip angle
         no_rotation = [0.0, 0.0]
         self._internal_state = np.array(
@@ -60,4 +72,11 @@ class CommonRoadVehicleModel(VehicleDynamicsObject):
         )
 
         x, y, delta, v, theta = self._internal_state[:5]
-        self._state = replace(self._state, x=x, y=y, delta=delta, v=v, theta=theta)
+        self._state = replace(
+            self._state,
+            x=x + self._offset * np.cos(theta),
+            y=y + self._offset * np.sin(theta),
+            delta=delta,
+            v=v,
+            theta=theta,
+        )

@@ -29,6 +29,10 @@ _Avoid_: Simulator, physics
 **Observation**:
 What a **Pilot** gets to see at one time step: the road and the state of all vehicles.
 
+**Position**:
+Where the center of a vehicle is. Scenario, **Observation** and results all use it.
+_Avoid_: Reference point, rear axle
+
 ### Who is around
 
 **Traffic situation**:

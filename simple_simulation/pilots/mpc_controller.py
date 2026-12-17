@@ -81,7 +81,7 @@ class MpcController:
         """
         Return the steering rate and the acceleration for the next time step.
 
-        ego: State of the ego with x, y, delta, v and theta.
+        ego: State of the ego with x, y (its center), delta, v and theta.
         path: One point per time step of the horizon.
         """
         gap, lead_v = NO_LEAD, NO_LEAD
@@ -97,9 +97,17 @@ class MpcController:
             "lead_v_pred": np.full(self.N_HORIZON, lead_v),
         }
 
+        rear_axle = self._vehicle.rear_axle
         state = np.array(
-            [[ego["x"]], [ego["y"]], [ego["delta"]], [ego["v"]], [ego["theta"]], [gap]]
-        )
+            [
+                ego["x"] - rear_axle * np.cos(ego["theta"]),
+                ego["y"] - rear_axle * np.sin(ego["theta"]),
+                ego["delta"],
+                ego["v"],
+                ego["theta"],
+                gap,
+            ]
+        ).reshape(-1, 1)
         if self._is_first_step:
             self._mpc.x0 = state
             self._mpc.set_initial_guess()
@@ -113,7 +121,7 @@ class MpcController:
         """
         What the last step minimized, one value per time step of the horizon.
 
-        cte: Cross track error to the path in m.
+        cte: Cross track error of the center of the vehicle to the path in m.
         dtheta: Heading error in rad.
         dv: Velocity error in m/s. Does not count with a lead.
         dthw: Error of the THW in s, 0 without a lead.
@@ -126,7 +134,8 @@ class MpcController:
 
     def _create_model(self) -> do_mpc.model.Model:
         """
-        Kinematic single-track model
+        Kinematic single-track model. Its position is the rear axle, the path is meant
+        for the center of the vehicle.
         """
         model = do_mpc.model.Model("continuous")
 
@@ -161,7 +170,9 @@ class MpcController:
 
         # The only formulation of the errors, for the solver and for the monitoring.
         # https://en.wikipedia.org/wiki/Distance_from_a_point_to_a_line
-        cte = casadi.cos(theta_set) * (y_set - y) - casadi.sin(theta_set) * (x_set - x)
+        dx = x_set - (x + self._vehicle.rear_axle * casadi.cos(theta))
+        dy = y_set - (y + self._vehicle.rear_axle * casadi.sin(theta))
+        cte = casadi.cos(theta_set) * dy - casadi.sin(theta_set) * dx
         dtheta = casadi.atan2(
             casadi.sin(theta - theta_set), casadi.cos(theta - theta_set)
         )

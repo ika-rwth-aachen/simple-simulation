@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -83,3 +84,29 @@ def test_every_dynamics_model_changes_the_lane(dynamics_model: str):
     assert result.termination_reason == "goal_reached"
     ys = [state["y"] for state in result.ego_states]
     assert max(ys) == pytest.approx(-1.875, abs=0.25)  # Center of the left lane
+
+
+@pytest.mark.parametrize("dynamics_model", DRIVEN_MODELS)
+def test_vehicle_turns_around_its_rear_axle(dynamics_model: str):
+    core = SimulationCore(
+        scenario({"v0": 3.0}, {}),
+        Configuration.load({"ego": {"dynamics_model": dynamics_model}}),
+    )
+    parameters = core.vehicle_parameters["ego"]
+    start = core.scene.vehicles["ego"]
+
+    for _ in range(20):
+        core.step({"ego": (0.1, 0.0)})
+
+    # Slowly, the rear wheels roll without slip. Thus the center moves to the left of
+    # its heading.
+    before = core.scene.vehicles["ego"]
+    core.step({"ego": (0.0, 0.0)})
+    after = core.scene.vehicles["ego"]
+    direction = math.atan2(after.y - before.y, after.x - before.x)
+    heading = (before.theta + after.theta) / 2
+    slip_angle = math.atan(
+        math.tan(after.delta) * parameters.rear_axle / parameters.wheelbase
+    )
+    assert start.theta == 0
+    assert direction - heading == pytest.approx(slip_angle, abs=0.02)
