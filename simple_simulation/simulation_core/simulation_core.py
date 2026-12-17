@@ -198,7 +198,10 @@ class SimulationCore:
             initial_state = self._dynamic_obstacles[vehicle_id].initial_state
 
         return CommonRoadVehicleModel(
-            _to_vehicle_state(initial_state, parameters), self._dt, parameters
+            actor.dynamics_model,
+            _to_vehicle_state(initial_state, parameters),
+            self._dt,
+            parameters,
         )
 
     def _observe(self) -> dict:

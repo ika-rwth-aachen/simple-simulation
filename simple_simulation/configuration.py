@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 EGO_ID = "ego"
 
 TRAJECTORY_MODEL = "traj"
-DRIVEN_MODELS = ("ks",)
+DRIVEN_MODELS = ("ks", "st", "mb")
 
 
 @dataclass(frozen=True)

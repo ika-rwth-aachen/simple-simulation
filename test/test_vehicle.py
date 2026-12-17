@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from simple_simulation import simulate
+from simple_simulation.configuration import DRIVEN_MODELS, Configuration
 from simple_simulation.simulation_core import SimulationCore
 
 A2 = Path(__file__).parent / "test_data" / "challenger_a" / "a2.json"
@@ -52,3 +53,33 @@ def test_every_vehicle_type_can_be_driven(vehicle_type: str):
     config["vehicles"] = []
 
     assert simulate(config).termination_reason == "goal_reached"
+
+
+@pytest.mark.parametrize("vehicle_type", DIMENSIONS)
+@pytest.mark.parametrize("dynamics_model", DRIVEN_MODELS)
+def test_every_dynamics_model_steers_and_brakes(dynamics_model: str, vehicle_type: str):
+    core = SimulationCore(
+        scenario({"vehicle_type_name": vehicle_type}, {}),
+        Configuration.load({"ego": {"dynamics_model": dynamics_model}}),
+    )
+    start = core.scene.vehicles["ego"]
+
+    for _ in range(5):
+        core.step({"ego": (0.02, -2.0)})
+
+    ego = core.scene.vehicles["ego"]
+    assert ego.v == pytest.approx(start.v - 1.0, abs=0.2)
+    assert ego.x == pytest.approx(start.x + 13.6, abs=0.2)
+    assert ego.y > start.y
+    assert ego.theta > 0
+
+
+@pytest.mark.parametrize("dynamics_model", DRIVEN_MODELS)
+def test_every_dynamics_model_changes_the_lane(dynamics_model: str):
+    result = simulate(
+        A2.with_name("a4.json"), {"ego": {"dynamics_model": dynamics_model}}
+    )
+
+    assert result.termination_reason == "goal_reached"
+    ys = [state["y"] for state in result.ego_states]
+    assert max(ys) == pytest.approx(-1.875, abs=0.25)  # Center of the left lane
