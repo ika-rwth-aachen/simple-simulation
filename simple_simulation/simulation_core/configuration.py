@@ -68,7 +68,7 @@ class SimulationCoreConfiguration:
             if key not in config:
                 msg = f"Missing required config key: {key}"
                 raise ValueError(msg)
-            if not isinstance(config[key], (str, dict)):
+            if not isinstance(config[key], str | dict):
                 msg = f"Invalid type for config key '{key}': expected str or dict"
                 raise TypeError(msg)
 
