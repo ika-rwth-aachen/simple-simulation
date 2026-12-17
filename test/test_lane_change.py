@@ -7,6 +7,7 @@ from simple_scenario import LaneletNetworkWrapper
 
 from simple_simulation.pilots.acc import LongitudinalTarget
 from simple_simulation.pilots.lane_change import LaneChangeAssist
+from simple_simulation.pilots.lane_keeping import follow_lane
 from simple_simulation.simulation_core import SimulationCore
 from simple_simulation.traffic_situation import Neighbour, TrafficSituation
 
@@ -168,3 +169,20 @@ def test_path_is_smooth(road: LaneletNetworkWrapper):
     assert (lateral_velocity >= 0).all()
     # 15/8 of the mean velocity is the maximum of the polynomial
     assert lateral_velocity.max() == pytest.approx(15 / 8 * 3.75 / 4, abs=0.1)
+
+
+def test_needs_enough_road(road: LaneletNetworkWrapper):
+    ego = Ego(road, RIGHT)  # Needs 80 m
+
+    ego.x = 925.0
+    assert not ego.step(lead=SLOW_LEAD)
+    ego.x = 915.0
+    assert ego.step(lead=SLOW_LEAD)
+
+
+def test_lane_keeping_ends_with_the_lane(road: LaneletNetworkWrapper):
+    path = follow_lane(road, RIGHT, start_s=980.0, step_length=3.0, n_steps=N_STEPS)
+
+    assert path.points[0] == pytest.approx([983.0, LANE_Y[RIGHT]], abs=0.01)
+    assert path.points[-1] == pytest.approx([1000.0, LANE_Y[RIGHT]], abs=0.01)
+    assert path.headings == pytest.approx(np.zeros(N_STEPS))

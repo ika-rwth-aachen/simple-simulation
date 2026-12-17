@@ -7,7 +7,7 @@ import numpy as np
 
 from simple_simulation.traffic_situation import required_deceleration, time_headway
 
-from .lane_keeping import ReferencePath, follow_lane
+from .lane_keeping import ReferencePath, follow_lane, lane_length
 
 if TYPE_CHECKING:
     from simple_scenario import LaneletNetworkWrapper
@@ -73,7 +73,9 @@ class LaneChangeAssist:
             self._time_since_last = -self._dt
         elif self._time_since_last > self.WAITING_TIME:
             target_lanelet_id = self._choose_lane(road, situation, target)
-            if target_lanelet_id is not None:
+            if target_lanelet_id is not None and self._is_road_long_enough(
+                road, ego, target_lanelet_id
+            ):
                 self._target_lanelet_id = target_lanelet_id
                 self._path = self._plan(road, ego, situation.lanelet_id)
                 return ReferencePath(
@@ -147,6 +149,12 @@ class LaneChangeAssist:
                 return False
 
         return True
+
+    def _is_road_long_enough(
+        self, road: LaneletNetworkWrapper, ego: dict, target_lanelet_id: int
+    ) -> bool:
+        s, _ = road.from_cart_to_llt_frenet(target_lanelet_id, ego["x"], ego["y"])
+        return s + ego["v"] * self.DURATION <= lane_length(road, target_lanelet_id)
 
     def _plan(
         self, road: LaneletNetworkWrapper, ego: dict, lanelet_id: int

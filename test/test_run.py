@@ -39,6 +39,19 @@ def test_commonroad_file():
     assert result.termination_reason is not None
 
 
+@pytest.fixture
+def short_road() -> dict:
+    """The road ends 10 m after the goal."""
+    scenario = json.loads(A2.read_text())
+    scenario["road"]["segments"][0]["length"] = 460
+    scenario["vehicles"] = []
+    return scenario
+
+
+def test_goal_close_to_the_end_of_the_road(short_road: dict):
+    assert simulate(short_road).termination_reason == "goal_reached"
+
+
 def test_start_off_road():
     scenario = json.loads(A2.read_text())
     scenario["ego_configuration"]["start_t"] = 20
