@@ -7,6 +7,11 @@ from typing import TYPE_CHECKING
 import cv2
 import matplotlib as mpl
 import numpy as np
+from commonroad.visualization.draw_params import (
+    LaneletNetworkParams,
+    LaneletParams,
+    ShapeParams,
+)
 from commonroad_dc import pycrcc
 from commonroad_dc.boundary import boundary
 from commonroad_dc.collision.trajectory_queries.trajectory_queries import (
@@ -479,34 +484,34 @@ class SimulationCore:
         id_fontsize = 2
 
         self._scenario.lanelet_network.draw(
-            self._cr_renderer, {"lanelet": {"fill_lanelet": False}}
+            self._cr_renderer,
+            LaneletNetworkParams(lanelet=LaneletParams(fill_lanelet=False)),
         )
 
         # Draw goal position
         self._goal_region_collision_object.draw(
             self._cr_renderer,
-            draw_params={"facecolor": "red", "edgecolor": "red", "zorder": 20},
+            draw_params=ShapeParams(facecolor="red", edgecolor="red", zorder=20),
         )
 
         # Draw ego vehicle
         self._ego_vehicle_collision_object.draw(
             self._cr_renderer,
-            draw_params={"facecolor": "blue", "edgecolor": "blue", "zorder": 30},
+            draw_params=ShapeParams(facecolor="blue", edgecolor="blue", zorder=30),
         )
 
         # Draw object vehicles
         for obj in self._object_vehicle_collision_objects.values():
             obj.draw(
                 self._cr_renderer,
-                draw_params={"facecolor": "green", "edgecolor": "green", "zorder": 30},
+                draw_params=ShapeParams(
+                    facecolor="green", edgecolor="green", zorder=30
+                ),
             )
 
         # Draw ids
         for do_id, obj in self._vehicle_dynamics_objects.items():
-            draw_params = {"facecolor": "green", "edgecolor": "green", "zorder": 30}
-
             if do_id == "ego":
-                draw_params["facecolor"] = "blue"
                 center = self._ego_vehicle_collision_object.center()
             else:
                 center = self._object_vehicle_collision_objects[do_id].center()
