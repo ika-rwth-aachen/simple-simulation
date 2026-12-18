@@ -15,8 +15,12 @@ The vehicle under test. It is always driven by a **Pilot**.
 _Avoid_: Subject vehicle, host
 
 **Object vehicle**:
-Any other vehicle of the scenario, named by its vehicle id in the scenario.
+Any other vehicle of the scenario.
 _Avoid_: Obstacle, other
+
+**Vehicle id**:
+How configuration, **Observation** and results name a vehicle: `ego` for the **Ego**, the integer vehicle id from the scenario for an **Object vehicle**.
+_Avoid_: Ego id, CommonRoad id, obstacle id
 
 **Pilot**:
 Decides on steering rate and acceleration for exactly one vehicle, based on an **Observation**.

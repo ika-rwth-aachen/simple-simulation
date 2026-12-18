@@ -50,6 +50,39 @@ def test_specific_object_falls_back_to_the_object_defaults():
     assert actors[2] == REPLAYED
 
 
+def test_specific_objects_are_named_by_integer_vehicle_ids():
+    entry = {"dynamics_model": "ks"}
+
+    from_json = Configuration.load({"objects": {"specific_objects": {"1": entry}}})
+    from_python = Configuration.load({"objects": {"specific_objects": {1: entry}}})
+
+    assert from_json.specific_objects == {1: Actor("ks", "highway_pilot")}
+    assert from_python == from_json
+
+
+@pytest.mark.parametrize(
+    ("key", "message"),
+    [
+        ("first", "integer vehicle ids from the scenario, not 'first'"),
+        ("1.5", "not '1.5'"),
+        ("ego", "The ego is configured in 'ego'"),
+    ],
+)
+def test_specific_objects_need_integer_vehicle_ids(key: str, message: str):
+    source = {"objects": {"specific_objects": {key: {"dynamics_model": "ks"}}}}
+
+    with pytest.raises(ValueError, match=message):
+        Configuration.load(source)
+
+
+def test_specific_object_named_twice():
+    entry = {"dynamics_model": "ks"}
+    source = {"objects": {"specific_objects": {"1": entry, 1: entry}}}
+
+    with pytest.raises(ValueError, match="names vehicle 1 twice"):
+        Configuration.load(source)
+
+
 @pytest.mark.parametrize(
     ("source", "message"),
     [

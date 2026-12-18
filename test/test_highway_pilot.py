@@ -4,6 +4,7 @@ import pytest
 
 from simple_simulation.pilots import HighwayPilot
 from simple_simulation.simulation_core import SimulationCore
+from simple_simulation.vehicle import EGO_ID
 
 DATA_DIR = Path(__file__).parent / "test_data"
 
@@ -20,18 +21,18 @@ def first_observation(core: SimulationCore) -> dict:
 
 @pytest.fixture
 def pilot(core: SimulationCore) -> HighwayPilot:
-    return HighwayPilot(core.dt, core.vehicle_parameters["ego"])
+    return HighwayPilot(core.dt, core.vehicle_parameters[EGO_ID], EGO_ID)
 
 
 def observe(first_observation: dict, ego_v: float, **leads: tuple[float, float]):
     """Replace the object vehicles by leads, given as distance to the ego and speed."""
-    ego = first_observation["dynamic_objects"]["ego"]
+    ego = first_observation["dynamic_objects"][EGO_ID]
     vehicles = {
         name: ego | {"x": ego["x"] + distance, "v": v}
         for name, (distance, v) in leads.items()
     }
     return first_observation | {
-        "dynamic_objects": {"ego": ego | {"v": ego_v}, **vehicles}
+        "dynamic_objects": {EGO_ID: ego | {"v": ego_v}, **vehicles}
     }
 
 

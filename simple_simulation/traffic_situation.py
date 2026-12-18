@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Self
 if TYPE_CHECKING:
     from simple_scenario import LaneletNetworkWrapper
 
+    from .vehicle import VehicleId
+
 
 @dataclass(frozen=True)
 class Neighbour:
@@ -17,7 +19,7 @@ class Neighbour:
         side by side.
     """
 
-    vehicle_id: str | int
+    vehicle_id: VehicleId
     gap: float
     v: float
 
@@ -43,20 +45,21 @@ class TrafficSituation:
     def perceive(
         cls,
         observation: dict,
-        ego_id: str | int,
+        vehicle_id: VehicleId,
         road: LaneletNetworkWrapper,
         previous: Self | None = None,
     ) -> Self:
         """
+        vehicle_id: The vehicle whose situation it is, the ego here.
         previous: The situation one time step ago. Needed for the acceleration of the
             lead vehicle.
         """
         # The road adds entries to the vehicles, hence the copies
         others = {
-            vehicle_id: vehicle | {"id": vehicle_id}
-            for vehicle_id, vehicle in observation["dynamic_objects"].items()
+            other_id: vehicle | {"id": other_id}
+            for other_id, vehicle in observation["dynamic_objects"].items()
         }
-        ego = others.pop(ego_id)
+        ego = others.pop(vehicle_id)
         ego_s, _ = road.from_cart_to_ref_frenet(ego["x"], ego["y"])
 
         def to_neighbour(vehicle: dict | None) -> Neighbour | None:

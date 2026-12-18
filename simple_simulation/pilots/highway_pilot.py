@@ -16,7 +16,7 @@ from .mpc_controller import MpcController
 from .pilot import Pilot
 
 if TYPE_CHECKING:
-    from simple_simulation.vehicle import VehicleParameters
+    from simple_simulation.vehicle import VehicleId, VehicleParameters
 
 
 class HighwayPilot(Pilot):
@@ -27,9 +27,9 @@ class HighwayPilot(Pilot):
     """
 
     def __init__(
-        self, dt: float, vehicle: VehicleParameters, ego_id: str | int = "ego"
+        self, dt: float, vehicle: VehicleParameters, vehicle_id: VehicleId
     ) -> None:
-        super().__init__(dt, vehicle, ego_id)
+        super().__init__(dt, vehicle, vehicle_id)
 
         self._acc = AdaptiveCruiseControl()
         self._aeb = EmergencyBraking(self._dt)
@@ -55,9 +55,9 @@ class HighwayPilot(Pilot):
             self._road = LaneletNetworkWrapper(observation["road"]["lanelet_map"])
         road = self._road
 
-        ego = observation["dynamic_objects"][self._ego_id]
+        ego = observation["dynamic_objects"][self._vehicle_id]
         situation = TrafficSituation.perceive(
-            observation, self._ego_id, road, previous=self._situation
+            observation, self._vehicle_id, road, previous=self._situation
         )
         self._situation = situation
 

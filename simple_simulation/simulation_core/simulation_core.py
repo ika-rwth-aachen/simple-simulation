@@ -9,9 +9,9 @@ from commonroad_dc import pycrcc
 from commonroad_dc.boundary import boundary
 from simple_scenario import Scenario
 
-from simple_simulation.configuration import EGO_ID, TRAJECTORY_MODEL, Configuration
+from simple_simulation.configuration import TRAJECTORY_MODEL, Configuration
 from simple_simulation.traffic_situation import TrafficSituation
-from simple_simulation.vehicle import VehicleParameters
+from simple_simulation.vehicle import EGO_ID, VehicleParameters
 
 from .commonroad_vehicle_model import CommonRoadVehicleModel
 from .scene import Scene
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from commonroad.scenario.state import State
 
     from simple_simulation.configuration import Actor
+    from simple_simulation.vehicle import VehicleId
 
     from .vehicle_dynamics_object import VehicleDynamicsObject
 
@@ -100,11 +101,11 @@ class SimulationCore:
         return self._time_step
 
     @property
-    def actors(self) -> dict[str | int, Actor]:
+    def actors(self) -> dict[VehicleId, Actor]:
         return dict(self._actors)
 
     @property
-    def vehicle_parameters(self) -> dict[str | int, VehicleParameters]:
+    def vehicle_parameters(self) -> dict[VehicleId, VehicleParameters]:
         return dict(self._vehicle_parameters)
 
     @property
@@ -141,7 +142,7 @@ class SimulationCore:
 
         return self._observe()
 
-    def step(self, actions: dict[str | int, tuple[float, float]]) -> dict:
+    def step(self, actions: dict[VehicleId, tuple[float, float]]) -> dict:
         """
         Advance all vehicles by one time step and return the next observation.
 
@@ -176,7 +177,7 @@ class SimulationCore:
         return {"dhw": situation.dhw, "thw": situation.thw, "ttc": situation.ttc}
 
     def _create_vehicle(
-        self, vehicle_id: str | int, actor: Actor
+        self, vehicle_id: VehicleId, actor: Actor
     ) -> VehicleDynamicsObject:
         parameters = self._vehicle_parameters[vehicle_id]
 

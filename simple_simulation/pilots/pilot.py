@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import numpy as np
 
-    from simple_simulation.vehicle import VehicleParameters
+    from simple_simulation.vehicle import VehicleId, VehicleParameters
 
 
 class Pilot(ABC):
@@ -15,15 +15,15 @@ class Pilot(ABC):
     """
 
     def __init__(
-        self, dt: float, vehicle: VehicleParameters, ego_id: str | int = "ego"
+        self, dt: float, vehicle: VehicleParameters, vehicle_id: VehicleId
     ) -> None:
         """
         vehicle: The vehicle to drive.
-        ego_id: Its id in the observations.
+        vehicle_id: Its id in the observations, EGO_ID for the ego.
         """
         self._dt = dt
         self._vehicle = vehicle
-        self._ego_id = ego_id
+        self._vehicle_id = vehicle_id
 
     @property
     def monitoring(self) -> dict[str, np.ndarray]:

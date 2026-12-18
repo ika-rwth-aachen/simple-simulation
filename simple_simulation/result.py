@@ -11,6 +11,8 @@ from .monitor_plots import save_monitor_plots
 if TYPE_CHECKING:
     import numpy as np
 
+    from .vehicle import VehicleId
+
 
 @dataclass(frozen=True)
 class SimulationResult:
@@ -31,7 +33,7 @@ class SimulationResult:
     thw_min: float
     ttc_min: float
     ego_states: list[dict]
-    monitoring: dict[str | int, dict[str, np.ndarray]] = field(repr=False)
+    monitoring: dict[VehicleId, dict[str, np.ndarray]] = field(repr=False)
 
     def save(self, directory: str | Path) -> Path:
         """

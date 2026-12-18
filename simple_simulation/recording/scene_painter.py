@@ -13,6 +13,8 @@ from commonroad.visualization.draw_params import (
 )
 from matplotlib.text import Text
 
+from simple_simulation.vehicle import EGO_ID
+
 from .situation_renderer import SituationRenderer
 
 if TYPE_CHECKING:
@@ -50,7 +52,7 @@ class ScenePainter:
                     np.array([vehicle.x, vehicle.y]),
                     vehicle.theta,
                 ),
-                "blue" if vehicle_id == "ego" else "green",
+                "blue" if vehicle_id == EGO_ID else "green",
                 zorder=30,
             )
             self._renderer.static_artists.append(
@@ -93,7 +95,7 @@ class ScenePainter:
         )
 
     def _plot_limits(self, scene: Scene) -> list[float]:
-        ego = scene.vehicles["ego"]
+        ego = scene.vehicles[EGO_ID]
         dx = self.VISIBLE_RANGE_X * np.cos(ego.theta)
         dy = self.VISIBLE_RANGE_Y * np.sin(ego.theta + np.pi / 2)
 

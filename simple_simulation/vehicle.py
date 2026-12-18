@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Final, Literal, Self
 
 from commonroad.common.solution import VehicleType
 from vehiclemodels.parameters_vehicle1 import parameters_vehicle1
@@ -10,6 +10,12 @@ from vehiclemodels.parameters_vehicle3 import parameters_vehicle3
 
 if TYPE_CHECKING:
     from simple_scenario import EgoConfiguration, Vehicle
+
+EGO_ID: Final = "ego"
+
+# How a vehicle is named in the configuration, the observations and the results: the
+# ego by EGO_ID, an object vehicle by its vehicle_id in the scenario.
+type VehicleId = Literal["ego"] | int
 
 _MEDIUM = (VehicleType.BMW_320i, parameters_vehicle2)
 

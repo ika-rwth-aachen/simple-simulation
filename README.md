@@ -187,7 +187,7 @@ By default, the `highway_pilot` drives the ego and all object vehicles follow th
 |---|---|
 | `pilot` | `highway_pilot`, `dummy_pilot` (neither steers nor accelerates) |
 | `dynamics_model` | `ks` (kinematic, default of the ego), `st` (with tire slip), `mb` (multi-body, slower), `traj` (trajectory of the scenario without a pilot, only for object vehicles) |
-| `specific_objects` | Named by the `vehicle_id` in the scenario |
+| `specific_objects` | Named by the `vehicle_id` in the scenario, an integer (written as a string in JSON, e.g. `"1"`) |
 | `termination_criteria` | `true` or `false`. A run always ends when the scenario is over. |
 
 ## Migrate from 1.x
@@ -210,12 +210,12 @@ Version 2.0.0 follows 1.1.0. It changes the requirements, the way a run is start
 
 * The sections `scenario` and `simulation` are gone. `max_duration`, `real_time_factor`, `log_level` and `ego.id` had no effect and are gone, too. Unknown keys are an error.
 * The dynamics model `cr` is called `ks`.
-* Object vehicles in `specific_objects` are named by their `vehicle_id`, not by their CommonRoad id.
+* Object vehicles in `specific_objects` are named by their `vehicle_id`, not by their CommonRoad id. Names that are not integers are an error.
 * Termination reasons have no prefix anymore (`goal_reached` instead of `is_goal_reached`), and `timeout` cannot be switched off.
 
 ### Pilots
 
-* Pilots get the parameters of their vehicle: `Pilot(dt, vehicle, ego_id)`.
+* Pilots get the parameters and the id of the vehicle they drive: `Pilot(dt, vehicle, vehicle_id)`. The id has no default. It is `EGO_ID` for the ego and the `vehicle_id` from the scenario for an object vehicle (type `VehicleId`, both in `simple_simulation.vehicle`).
 * A pilot implements `step(observation)` and returns steering rate and acceleration. `predict()`, `state_list` and `action_list` are gone, recorded values are returned by the property `monitoring`.
 * A new pilot is added to `PILOTS` in `pilots/__init__.py` to be selectable in the configuration.
 
@@ -237,7 +237,7 @@ The `simple_simulation` package consists of the following modules:
 * `result.py`, `monitor_plots.py`: The result of a run and its plots.
 * `simulation_core/`: Moves the vehicles from one time step to the next and decides when a run ends, using [CommonRoad vehicle models](https://gitlab.lrz.de/tum-cps/commonroad-vehicle-models).
 * `traffic_situation.py`: The vehicles around one vehicle and the distances to them.
-* `vehicle.py`: Dimensions and dynamics parameters of the vehicle types.
+* `vehicle.py`: The ids of the vehicles (`VehicleId`, `EGO_ID`) and the dimensions and dynamics parameters of the vehicle types.
 * `pilots/`: A pilot decides on steering rate and acceleration of exactly one vehicle. The `highway_pilot` combines adaptive cruise control (`acc.py`), emergency braking (`aeb.py`), `lane_change.py` and `lane_keeping.py` with a model predictive controller. Its logic is roughly based on that of the [l3pilot-aeb-adf](https://github.com/l3pilot/l3pilot-aeb-adf).
 * `recording/`: Shows or stores a run.
 

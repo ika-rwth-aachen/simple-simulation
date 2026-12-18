@@ -12,11 +12,12 @@ from loguru import logger
 from simple_scenario import Scenario
 from tqdm import tqdm
 
-from .configuration import EGO_ID, Configuration
+from .configuration import Configuration
 from .pilots import PILOTS
 from .recording import VideoFile
 from .result import SimulationResult
 from .simulation_core import SimulationCore
+from .vehicle import EGO_ID
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -44,7 +45,7 @@ def simulate(
         observation = core.reset()
         pilots = {
             vehicle_id: PILOTS[actor.pilot](
-                core.dt, core.vehicle_parameters[vehicle_id], ego_id=vehicle_id
+                core.dt, core.vehicle_parameters[vehicle_id], vehicle_id
             )
             for vehicle_id, actor in core.actors.items()
             if actor.is_driven

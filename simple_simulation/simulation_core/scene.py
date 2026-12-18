@@ -7,6 +7,8 @@ if TYPE_CHECKING:
     from commonroad.geometry.shape import Rectangle
     from commonroad.scenario.lanelet import LaneletNetwork
 
+    from simple_simulation.vehicle import VehicleId
+
     from .vehicle_state import VehicleState
 
 
@@ -21,5 +23,5 @@ class Scene:
     dt: float
     lanelet_network: LaneletNetwork
     goal: Rectangle
-    vehicles: dict[str | int, VehicleState]
+    vehicles: dict[VehicleId, VehicleState]
     termination_reason: str | None
