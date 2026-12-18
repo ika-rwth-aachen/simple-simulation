@@ -10,14 +10,14 @@ from commonroad.visualization.mp_renderer import MPRenderer
 
 if TYPE_CHECKING:
     import matplotlib as mpl
-    from commonroad.visualization.param_server import ParamServer
+    from commonroad.visualization.draw_params import MPDrawParams
     from commonroad.scenario.obstacle import Obstacle
 
 
 class SituationRenderer(MPRenderer):
     def __init__(
         self,
-        draw_params: ParamServer | dict | None = None,
+        draw_params: MPDrawParams | None = None,
         plot_limits: list[int | float] | None = None,
         ax: mpl.axes.Axes | None = None,
         figsize: tuple[float, float] | None = None,
@@ -104,17 +104,14 @@ class SituationRenderer(MPRenderer):
 
             height_px = int((rect[3] - rect[1]) * dpi)
             width_px = int((rect[2] - rect[0]) * dpi)
-            render_frame = np.reshape(img_data, newshape=(height_px, width_px, -1))
+            render_frame = np.reshape(img_data, (height_px, width_px, -1))
 
         if filename is not None:
             self.f.savefig(filename, bbox_inches="tight", format="png", dpi=300)
         if show:
             self.f.show()
 
-        if (
-            self.draw_params.by_callstack(param_path="axis_visible", call_stack=())
-            is False
-        ):
+        if not self.draw_params.axis_visible:
             self.ax.axes.xaxis.set_visible(False)
             self.ax.axes.yaxis.set_visible(False)
 

@@ -15,22 +15,20 @@ maintainers = [
 description = "Execute simulation runs defined by simple-scenario for testing prototype automated driving systems and developing test scenario selection algorithms"
 readme = "README.md"
 license = {text = "MIT"}
-requires-python = ">=3.8"
-version = "1.1.0"
+requires-python = ">=3.12"
+version = "2.0.0"
 dependencies = [
-    "asyncua==1.0.3",
-    "commonroad-drivability-checker==2022.1",
-    "commonroad-io==2022.1",
+    "casadi>=3.8",
+    "commonroad-drivability-checker==2025.4.0",
+    "commonroad-io==2024.3",
     "commonroad-vehicle-models==3.0.2",
-    "do-mpc==4.6.0",
+    "do-mpc>=5.1.2",
     "loguru>=0.7.3",
-    "matplotlib>=3.7.5",
-    "numpy>=1.24.4",
-    "onnx==1.14.0",
+    "matplotlib>=3.9",
+    "numpy>=2.0",
     "opencv-contrib-python>=4.12.0.88",
     "orjson>=3.10.15",
-    "shapely==1.8.5.post1",
-    "simple-scenario>=1.0.1",
+    "simple-scenario[commonroad]>=2.0.0",
     "tqdm>=4.67.1",
 ]
 classifiers = [
@@ -38,6 +36,8 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering",
 ]
 

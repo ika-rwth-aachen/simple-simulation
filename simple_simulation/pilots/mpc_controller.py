@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import casadi
 import do_mpc
 import numpy as np
 
-from casadi import if_else
 from copy import deepcopy
 from loguru import logger
 from typing import TYPE_CHECKING
@@ -135,19 +135,19 @@ class MpcController:
 
         # Set the right-hand side (RHS) of the differential equation for each state variable
         model.set_rhs(
-            "p_x", v * np.cos(theta)
+            "p_x", v * casadi.cos(theta)
         )  # x-position is updated based on velocity and orientation
         model.set_rhs(
-            "p_y", v * np.sin(theta)
+            "p_y", v * casadi.sin(theta)
         )  # y-position is updated based on velocity and orientation
         model.set_rhs(
             "delta", delta_v
         )  # wheel steer angle is updated based on wheel steer rate
         model.set_rhs("v", a)  # velocity is updated based on acceleration
         model.set_rhs(
-            "theta", (v / self._l_wb) * np.tan(delta)
+            "theta", (v / self._l_wb) * casadi.tan(delta)
         )  # orientation is updated based on velocity, steering angle, and vehicle length
-        model.set_rhs("dhw", if_else(initial_dhw == -1, -1, -(v - lead_v_pred)))
+        model.set_rhs("dhw", casadi.if_else(initial_dhw == -1, -1, -(v - lead_v_pred)))
 
         # Finalize the model
         model.setup()
@@ -181,8 +181,8 @@ class MpcController:
 
         # -- Cross track error --
         # cross track error (https://en.wikipedia.org/wiki/Distance_from_a_point_to_a_line)
-        theta_sin = np.sin(self._model.tvp["theta_set"])
-        theta_cos = np.cos(self._model.tvp["theta_set"])
+        theta_sin = casadi.sin(self._model.tvp["theta_set"])
+        theta_cos = casadi.cos(self._model.tvp["theta_set"])
         dx = self._model.tvp["p_x_set"] - self._model.x["p_x"]
         dy = self._model.tvp["p_y_set"] - self._model.x["p_y"]
         lterm_cte = (theta_cos * dy - theta_sin * dx) ** 2
@@ -190,9 +190,9 @@ class MpcController:
         # -- Heading error --
         # Taken from geometry.py (dseg)
         lterm_theta = (
-            np.arctan2(
-                np.sin(self._model.x["theta"] - self._model.tvp["theta_set"]),
-                np.cos(self._model.x["theta"] - self._model.tvp["theta_set"]),
+            casadi.atan2(
+                casadi.sin(self._model.x["theta"] - self._model.tvp["theta_set"]),
+                casadi.cos(self._model.x["theta"] - self._model.tvp["theta_set"]),
             )
         ) ** 2
 
@@ -200,7 +200,7 @@ class MpcController:
         # If no lead is present or it is far away, default value is "-1"
         no_lead_present = self._model.tvp["initial_dhw"] == -1
         # a) Velocity error
-        lterm_v = if_else(
+        lterm_v = casadi.if_else(
             no_lead_present, (self._model.x["v"] - self._model.tvp["v_set"]) ** 2, 0.0
         )
         # b) THW error
@@ -214,7 +214,7 @@ class MpcController:
         current_thw_error = (
             set_thw_with_lead_pow - (self._model.x["dhw"] / self._model.x["v"])
         ) ** 2
-        lterm_thw = self._cost_function_weights["thw"] * if_else(
+        lterm_thw = self._cost_function_weights["thw"] * casadi.if_else(
             no_lead_present, thw_error_no_lead, current_thw_error
         )
 
@@ -256,7 +256,7 @@ class MpcController:
         # Define a function that updates the time-varying parameters to the current trajectory
         def tvp_fun(
             t_now: float,  # noqa: ARG001
-        ) -> castools.structure3.SXStruct | castools.structure3.MXStruct:
+        ) -> castools.structure.SXStruct | castools.structure.MXStruct:
             for k in range(self.n_horizon):
                 tvp_template["_tvp", k, "p_x_set"] = self._reference_values["p_x"][
                     k

@@ -224,7 +224,9 @@ class SingleSimulationManager:
         # Create result object
         ego_states = []
         for cur_observations, cur_actions in zip(
-            simulation_core.observation_list[:-1], simulation_core.action_list
+            simulation_core.observation_list[:-1],
+            simulation_core.action_list,
+            strict=False,
         ):
             cur_ego_observation = cur_observations["dynamic_objects"]["ego"]
             cur_ego_action = cur_actions["ego"]
