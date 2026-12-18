@@ -38,8 +38,8 @@ def run_case(name: str) -> dict:
         "termination_time_step": result.termination_time_step,
         "dhw_min": result.dhw_min,
         "ego": [
-            [float(state[key]) for key in STATE_KEYS]
-            + [float(value) for value in state["action"]]
+            [float(getattr(state, key)) for key in STATE_KEYS]
+            + [float(value) for value in state.action]
             for state in result.ego_states
         ],
     }

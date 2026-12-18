@@ -1,4 +1,5 @@
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 import cv2
@@ -56,7 +57,7 @@ def test_end_of_the_road(short_road: dict):
     result = simulate(short_road, {"termination_criteria": {"goal_reached": False}})
 
     assert result.termination_reason == "off_road"
-    assert result.ego_states[-1]["x"] == pytest.approx(460, abs=4)
+    assert result.ego_states[-1].x == pytest.approx(460, abs=4)
 
 
 def test_start_off_road():
@@ -74,8 +75,8 @@ def test_ego_states():
     result = simulate(A2)
 
     assert len(result.ego_states) == result.termination_time_step
-    assert result.ego_states[0]["x"] == 50
-    assert len(result.ego_states[0]["action"]) == 2
+    assert result.ego_states[0].x == 50
+    assert len(result.ego_states[0].action) == 2
 
 
 def test_save(tmp_path: Path):
@@ -89,6 +90,9 @@ def test_save(tmp_path: Path):
     assert content["termination_time_step"] == result.termination_time_step
     assert content["dhw_min"] == result.dhw_min
     assert len(content["ego_states"]) == len(result.ego_states)
+    # One object per time step, keyed by the attributes of the ego state
+    state = result.ego_states[0]
+    assert content["ego_states"][0] == asdict(state) | {"action": list(state.action)}
 
 
 def test_plot(tmp_path: Path):

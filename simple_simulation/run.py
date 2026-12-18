@@ -16,7 +16,7 @@ from tqdm import tqdm
 from .configuration import Configuration
 from .pilots import PILOTS
 from .recording import VideoFile
-from .result import SimulationResult
+from .result import EgoState, SimulationResult
 from .simulation_core import SimulationCore
 from .vehicle import EGO_ID
 
@@ -64,7 +64,7 @@ def simulate(
                 for vehicle_id, pilot in pilots.items()
             }
             ego_states.append(
-                asdict(observation.vehicles[EGO_ID]) | {"action": actions[EGO_ID]}
+                EgoState(**asdict(observation.vehicles[EGO_ID]), action=actions[EGO_ID])
             )
 
             core.step(actions)

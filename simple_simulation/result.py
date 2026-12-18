@@ -7,11 +7,23 @@ from typing import TYPE_CHECKING
 import orjson
 
 from .monitor_plots import save_monitor_plots
+from .vehicle import VehicleState
 
 if TYPE_CHECKING:
     import numpy as np
 
     from .vehicle import VehicleId
+
+
+@dataclass(frozen=True)
+class EgoState(VehicleState):
+    """
+    The state of the ego at one time step and the action that its pilot chose in it.
+
+    action: Steering rate (rad/s) and acceleration (m/s^2).
+    """
+
+    action: tuple[float, float]
 
 
 @dataclass(frozen=True)
@@ -32,13 +44,14 @@ class SimulationResult:
     dhw_min: float
     thw_min: float
     ttc_min: float
-    ego_states: list[dict]
+    ego_states: list[EgoState]
     monitoring: dict[VehicleId, dict[str, np.ndarray]] = field(repr=False)
 
     def save(self, directory: str | Path) -> Path:
         """
         Write everything except the monitoring to <scenario_name>.json. Infinite
-        values become null.
+        values become null, every ego state becomes an object with its attributes as
+        keys.
         """
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)

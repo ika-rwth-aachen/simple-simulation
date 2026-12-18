@@ -10,6 +10,7 @@ from simple_scenario import Scenario
 from simple_simulation import simulate
 from simple_simulation.configuration import DRIVEN_MODELS, Configuration
 from simple_simulation.simulation_core import SimulationCore
+from simple_simulation.vehicle import EGO_ID
 
 A2 = Path(__file__).parent / "test_data" / "challenger_a" / "a2.json"
 
@@ -31,7 +32,7 @@ def test_dimensions_of_the_vehicle_types(ego_type: str, lead_type: str):
         scenario({"vehicle_type_name": ego_type}, {"vehicle_type_name": lead_type})
     )
 
-    ego, lead = core.scene.vehicles["ego"], core.scene.vehicles[0]
+    ego, lead = core.scene.vehicles[EGO_ID], core.scene.vehicles[0]
 
     assert (ego.length, ego.width) == DIMENSIONS[ego_type]
     assert (lead.length, lead.width) == DIMENSIONS[lead_type]
@@ -45,7 +46,7 @@ def test_custom_dimensions():
 
     core = SimulationCore(config)
 
-    assert core.scene.vehicles["ego"].length == 16.0
+    assert core.scene.vehicles[EGO_ID].length == 16.0
     assert core.scene.vehicles[0].width == 2.5
     assert core.metrics["dhw"] == pytest.approx(50 - 16)
     assert simulate(config).termination_reason == "collision"
@@ -66,12 +67,12 @@ def test_every_dynamics_model_steers_and_brakes(dynamics_model: str, vehicle_typ
         scenario({"vehicle_type_name": vehicle_type}, {}),
         Configuration.load({"ego": {"dynamics_model": dynamics_model}}),
     )
-    start = core.scene.vehicles["ego"]
+    start = core.scene.vehicles[EGO_ID]
 
     for _ in range(5):
-        core.step({"ego": (0.02, -2.0)})
+        core.step({EGO_ID: (0.02, -2.0)})
 
-    ego = core.scene.vehicles["ego"]
+    ego = core.scene.vehicles[EGO_ID]
     assert ego.v == pytest.approx(start.v - 1.0, abs=0.2)
     assert ego.x == pytest.approx(start.x + 13.6, abs=0.2)
     assert ego.y > start.y
@@ -85,7 +86,7 @@ def test_every_dynamics_model_changes_the_lane(dynamics_model: str):
     )
 
     assert result.termination_reason == "goal_reached"
-    ys = [state["y"] for state in result.ego_states]
+    ys = [state.y for state in result.ego_states]
     assert max(ys) == pytest.approx(-1.875, abs=0.25)  # Center of the left lane
 
 
@@ -95,17 +96,17 @@ def test_vehicle_turns_around_its_rear_axle(dynamics_model: str):
         scenario({"v0": 3.0}, {}),
         Configuration.load({"ego": {"dynamics_model": dynamics_model}}),
     )
-    parameters = core.vehicle_parameters["ego"]
-    start = core.scene.vehicles["ego"]
+    parameters = core.vehicle_parameters[EGO_ID]
+    start = core.scene.vehicles[EGO_ID]
 
     for _ in range(20):
-        core.step({"ego": (0.1, 0.0)})
+        core.step({EGO_ID: (0.1, 0.0)})
 
     # Slowly, the rear wheels roll without slip. Thus the center moves to the left of
     # its heading.
-    before = core.scene.vehicles["ego"]
-    core.step({"ego": (0.0, 0.0)})
-    after = core.scene.vehicles["ego"]
+    before = core.scene.vehicles[EGO_ID]
+    core.step({EGO_ID: (0.0, 0.0)})
+    after = core.scene.vehicles[EGO_ID]
     direction = math.atan2(after.y - before.y, after.x - before.x)
     heading = (before.theta + after.theta) / 2
     slip_angle = math.atan(

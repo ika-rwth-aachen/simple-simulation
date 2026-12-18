@@ -145,6 +145,7 @@ result.plot("results/monitoring")
 * `recorder` is optional. Use `LiveWindow()` instead of `VideoFile` to watch the run while it is simulated.
 * A run ends with one of these reasons: `off_road`, `collision`, `timeout`, `goal_reached` or `standstill`.
 * DHW, THW and TTC are measured from bumper to bumper.
+* `result.ego_states` holds an `EgoState` for every time step: the state of the ego (`x`, `y`, `delta`, `v`, `theta`, `length`, `width`) and the `action` of its pilot. `result.save()` writes each of them as an object with these keys.
 
 Simulate many scenarios, optionally in several processes:
 
