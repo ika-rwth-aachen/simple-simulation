@@ -41,8 +41,8 @@ class MpcController:
         self.dt = dt
 
         # Model
-        self._min_dhw_safety = min_thw  # m
-        self._min_thw = min_dhw_safety  # s
+        self._min_dhw_safety = min_dhw_safety  # m
+        self._min_thw = min_thw  # s
 
         # Objective function
         # Possible extension: Weight decay over prediction horizon.
