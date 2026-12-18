@@ -3,10 +3,14 @@ from dataclasses import asdict
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 from simple_scenario import Scenario
 
 from simple_simulation import VideoFile, simulate, simulate_batch
+from simple_simulation.observation import Observation
+from simple_simulation.pilots import PILOTS, DummyPilot
+from simple_simulation.vehicle import EGO_ID
 
 DATA_DIR = Path(__file__).parent / "test_data"
 A1 = DATA_DIR / "challenger_a" / "a1.json"
@@ -104,6 +108,46 @@ def test_plot(tmp_path: Path):
         "ego_a2_cross_track_error.png",
         "ego_a2_heading.png",
     }
+
+
+class CountingPilot(DummyPilot):
+    """Records other values than the highway_pilot and has no plots."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self._n_steps = 0
+
+    @property
+    def monitoring(self) -> dict[str, np.ndarray]:
+        return {"step": np.arange(self._n_steps)}
+
+    def step(self, observation: Observation) -> tuple[float, float]:
+        self._n_steps += 1
+        return super().step(observation)
+
+
+class PlottingPilot(CountingPilot):
+    @staticmethod
+    def plot_monitoring(monitoring: dict[str, np.ndarray], directory: Path, name: str):
+        (directory / f"{name}_steps.txt").write_text(str(len(monitoring["step"])))
+
+
+@pytest.mark.parametrize(
+    ("pilot", "files"),
+    [(CountingPilot, set()), (PlottingPilot, {"ego_a2_steps.txt"})],
+    ids=["without_plots", "with_plots"],
+)
+def test_plot_other_pilot(
+    pilot: type[DummyPilot], files: set[str], tmp_path: Path, monkeypatch
+):
+    monkeypatch.setitem(PILOTS, "other_pilot", pilot)
+
+    result = simulate(A2, {"ego": {"pilot": "other_pilot"}})
+    result.plot(tmp_path)
+
+    assert result.pilots == {EGO_ID: "other_pilot"}
+    assert len(result.monitoring[EGO_ID]["step"]) == result.termination_time_step
+    assert {file.name for file in tmp_path.iterdir()} == files
 
 
 def test_video_shows_every_time_step(tmp_path: Path):

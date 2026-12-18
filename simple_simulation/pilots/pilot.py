@@ -4,6 +4,8 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import numpy as np
 
     from simple_simulation.observation import Observation
@@ -32,6 +34,17 @@ class Pilot(ABC):
         The values that the pilot recorded at every time step, empty by default.
         """
         return {}
+
+    @staticmethod  # noqa: B027 (Overriding it is optional)
+    def plot_monitoring(
+        monitoring: dict[str, np.ndarray], directory: Path, name: str
+    ) -> None:
+        """
+        Plot what a pilot of this class recorded in monitoring during one run. Every
+        plot goes to directory as <name>_<plot>.png. Called by SimulationResult.plot()
+        after the run, without an instance of the pilot. Plots nothing by default,
+        because only the pilot knows what its values mean.
+        """
 
     @abstractmethod
     def step(self, observation: Observation) -> tuple[float, float]:

@@ -1,5 +1,5 @@
 """
-Plots of the values that the HighwayPilot monitors.
+Plots of the values that the HighwayPilot monitors, see HighwayPilot.plot_monitoring().
 """
 
 from __future__ import annotations

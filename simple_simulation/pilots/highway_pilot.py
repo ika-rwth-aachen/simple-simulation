@@ -8,12 +8,15 @@ from simple_simulation.traffic_situation import TrafficSituation
 
 from .acc import AdaptiveCruiseControl
 from .aeb import EmergencyBraking
+from .highway_pilot_plots import save_monitor_plots
 from .lane_change import LaneChangeAssist
 from .lane_keeping import follow_lane
 from .mpc_controller import MpcController
 from .pilot import Pilot
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from simple_simulation.observation import Observation
     from simple_simulation.vehicle import VehicleId, VehicleParameters
 
@@ -46,6 +49,15 @@ class HighwayPilot(Pilot):
     @property
     def monitoring(self) -> dict[str, np.ndarray]:
         return {name: np.array(values) for name, values in self._monitoring.items()}
+
+    @staticmethod
+    def plot_monitoring(
+        monitoring: dict[str, np.ndarray], directory: Path, name: str
+    ) -> None:
+        """
+        Plot reference, timegap control, cross track error and heading.
+        """
+        save_monitor_plots(monitoring, directory, name)
 
     def step(self, observation: Observation) -> tuple[float, float]:
         road = observation.road

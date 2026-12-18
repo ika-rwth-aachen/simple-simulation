@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import orjson
 
-from .monitor_plots import save_monitor_plots
+from .pilots import PILOTS
 from .vehicle import VehicleState
 
 if TYPE_CHECKING:
@@ -34,6 +34,7 @@ class SimulationResult:
     dhw_min, thw_min, ttc_min: The smallest values to the lead vehicle during the run.
         They are infinite if there never was one.
     ego_states: The state of the ego at every time step and the action that followed.
+    pilots: The name of the pilot of each driven vehicle in PILOTS, by vehicle id.
     monitoring: What the pilot of each driven vehicle recorded, by vehicle id.
     """
 
@@ -45,11 +46,12 @@ class SimulationResult:
     thw_min: float
     ttc_min: float
     ego_states: list[EgoState]
+    pilots: dict[VehicleId, str]
     monitoring: dict[VehicleId, dict[str, np.ndarray]] = field(repr=False)
 
     def save(self, directory: str | Path) -> Path:
         """
-        Write everything except the monitoring to <scenario_name>.json. Infinite
+        Write everything except pilots and monitoring to <scenario_name>.json. Infinite
         values become null, every ego state becomes an object with its attributes as
         keys.
         """
@@ -60,7 +62,7 @@ class SimulationResult:
         content = {
             f.name: getattr(self, f.name)
             for f in fields(self)
-            if f.name != "monitoring"
+            if f.name not in {"pilots", "monitoring"}
         }
         file.write_bytes(
             orjson.dumps(
@@ -72,13 +74,15 @@ class SimulationResult:
 
     def plot(self, directory: str | Path) -> None:
         """
-        Plot the monitoring of every pilot that recorded something.
+        Plot the monitoring of every pilot that recorded something, with the
+        plot_monitoring() of its class. The files are named
+        <vehicle_id>_<scenario_name>_<plot>.png. Pilots without own plots add none.
         """
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
 
         for vehicle_id, values in self.monitoring.items():
             if values:
-                save_monitor_plots(
+                PILOTS[self.pilots[vehicle_id]].plot_monitoring(
                     values, directory, f"{vehicle_id}_{self.scenario_name}"
                 )

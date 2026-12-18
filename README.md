@@ -146,6 +146,7 @@ result.plot("results/monitoring")
 * A run ends with one of these reasons: `off_road`, `collision`, `timeout`, `goal_reached` or `standstill`.
 * DHW, THW and TTC are measured from bumper to bumper.
 * `result.ego_states` holds an `EgoState` for every time step: the state of the ego (`x`, `y`, `delta`, `v`, `theta`, `length`, `width`) and the `action` of its pilot. `result.save()` writes each of them as an object with these keys.
+* `result.monitoring` holds what the pilot of each driven vehicle recorded, by vehicle id. `result.plot()` stores plots of it as `<vehicle_id>_<scenario_name>_<plot>.png`. Only the `highway_pilot` has plots, other pilots add none.
 
 Simulate many scenarios, optionally in several processes:
 
@@ -218,7 +219,7 @@ Version 2.0.0 follows 1.1.0. It changes the requirements, the way a run is start
 ### Pilots
 
 * Pilots get the parameters and the id of the vehicle they drive: `Pilot(dt, vehicle, vehicle_id)`. The id has no default. It is `EGO_ID` for the ego and the `vehicle_id` from the scenario for an object vehicle (type `VehicleId`, both in `simple_simulation.vehicle`).
-* A pilot implements `step(observation)` and returns steering rate and acceleration. `predict()`, `state_list` and `action_list` are gone, recorded values are returned by the property `monitoring`.
+* A pilot implements `step(observation)` and returns steering rate and acceleration. `predict()`, `state_list` and `action_list` are gone, recorded values are returned by the property `monitoring`. To plot them, a pilot overrides the static method `plot_monitoring(monitoring, directory, name)`, which `result.plot()` calls after the run. By default it plots nothing.
 * The observation is an immutable `Observation` (in `simple_simulation.observation`) instead of a nested dict:
 
   | 1.x | 2.0.0 |
@@ -256,12 +257,12 @@ The `simple_simulation` package consists of the following modules:
 
 * `run.py`: The simulation loop, `simulate()` and `simulate_batch()`.
 * `configuration.py`: Reads and checks the configuration.
-* `result.py`, `monitor_plots.py`: The result of a run and its plots.
+* `result.py`: The result of a run.
 * `simulation_core/`: Moves the vehicles from one time step to the next and decides when a run ends, using [CommonRoad vehicle models](https://gitlab.lrz.de/tum-cps/commonroad-vehicle-models).
 * `observation.py`: What a pilot gets to see at one time step.
 * `traffic_situation.py`: The vehicles around one vehicle and the distances to them.
 * `vehicle.py`: The ids of the vehicles (`VehicleId`, `EGO_ID`), their states and the dimensions and dynamics parameters of the vehicle types.
-* `pilots/`: A pilot decides on steering rate and acceleration of exactly one vehicle. The `highway_pilot` combines adaptive cruise control (`acc.py`), emergency braking (`aeb.py`), `lane_change.py` and `lane_keeping.py` with a model predictive controller. Its logic is roughly based on that of the [l3pilot-aeb-adf](https://github.com/l3pilot/l3pilot-aeb-adf).
+* `pilots/`: A pilot decides on steering rate and acceleration of exactly one vehicle. The `highway_pilot` combines adaptive cruise control (`acc.py`), emergency braking (`aeb.py`), `lane_change.py` and `lane_keeping.py` with a model predictive controller. Its logic is roughly based on that of the [l3pilot-aeb-adf](https://github.com/l3pilot/l3pilot-aeb-adf), its plots are in `highway_pilot_plots.py`.
 * `recording/`: Shows or stores a run.
 
 To add a pilot, write a subclass of `Pilot` and add it to `PILOTS` in `pilots/__init__.py`. To add an output, write a subclass of `Recorder`.

@@ -90,6 +90,7 @@ def simulate(
             for name in ("dhw", "thw", "ttc")
         },
         ego_states=ego_states,
+        pilots={vehicle_id: core.actors[vehicle_id].pilot for vehicle_id in pilots},
         monitoring={
             vehicle_id: pilot.monitoring for vehicle_id, pilot in pilots.items()
         },
