@@ -43,7 +43,6 @@ def simulate(
 
     with recorder or nullcontext():
         core = SimulationCore(scenario, Configuration.load(config))
-        observation = core.reset()
         pilots = {
             vehicle_id: PILOTS[actor.pilot](
                 core.dt, core.vehicle_parameters[vehicle_id], vehicle_id
@@ -59,6 +58,7 @@ def simulate(
         ego_states = []
         metrics = []
         while core.termination_status.reason is None:
+            observation = core.observation
             actions = {
                 vehicle_id: pilot.step(observation)
                 for vehicle_id, pilot in pilots.items()
@@ -67,7 +67,7 @@ def simulate(
                 asdict(observation.vehicles[EGO_ID]) | {"action": actions[EGO_ID]}
             )
 
-            observation = core.step(actions)
+            core.step(actions)
             metrics.append(core.metrics)
             if recorder is not None:
                 recorder.record(core.scene)

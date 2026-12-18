@@ -18,7 +18,7 @@ def core() -> SimulationCore:
 
 @pytest.fixture(scope="module")
 def first_observation(core: SimulationCore) -> Observation:
-    return core.reset()
+    return core.observation
 
 
 @pytest.fixture

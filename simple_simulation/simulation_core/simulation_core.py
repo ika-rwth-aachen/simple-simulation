@@ -35,9 +35,8 @@ STANDSTILL_VELOCITY = 1 / 3.6
 
 class SimulationCore:
     """
-    Moves the vehicles of one scenario and checks when the run is over.
-
-    Starts at time step 0. reset() goes back there.
+    Moves the vehicles of one scenario and checks when the run is over. One instance
+    simulates one run, starting at time step 0.
     """
 
     def __init__(
@@ -59,7 +58,7 @@ class SimulationCore:
             msg = "Only one goal region allowed."
             raise ValueError(msg)
         self._goal = goal_states[0].position
-        # reset() is already time step 0. If there are 200 time steps in total, 199 is the last one.
+        # The start is time step 0. If there are 200 time steps in total, 199 is the last one.
         self._last_time_step = goal_states[0].time_step.end - 1
 
         # Both lists have the same order
@@ -86,7 +85,14 @@ class SimulationCore:
             boundary.create_road_boundary_obstacle(self._scenario)
         )
 
-        self.reset()
+        self._time_step = 0
+        self._vehicles = {
+            vehicle_id: self._create_vehicle(vehicle_id, actor)
+            for vehicle_id, actor in self._actors.items()
+        }
+        self._termination_status = TerminationStatus(
+            off_road=self._criteria.off_road and not self._is_ego_on_a_lane()
+        )
 
     @property
     def scenario_name(self) -> str:
@@ -127,24 +133,25 @@ class SimulationCore:
             termination_reason=self._termination_status.reason,
         )
 
-    def reset(self) -> Observation:
+    @property
+    def observation(self) -> Observation:
         """
-        Go back to time step 0 and return the first observation.
+        What the pilots get to see at the current time step.
         """
-        self._time_step = 0
-        self._vehicles = {
-            vehicle_id: self._create_vehicle(vehicle_id, actor)
-            for vehicle_id, actor in self._actors.items()
-        }
-        self._termination_status = TerminationStatus(
-            off_road=self._criteria.off_road and not self._is_ego_on_a_lane()
+        return Observation(
+            dt=self._dt,
+            road=self._lanelet_network_wrapper,
+            vehicles=MappingProxyType(
+                {
+                    vehicle_id: vehicle.state
+                    for vehicle_id, vehicle in self._vehicles.items()
+                }
+            ),
         )
 
-        return self._observe()
-
-    def step(self, actions: dict[VehicleId, tuple[float, float]]) -> Observation:
+    def step(self, actions: dict[VehicleId, tuple[float, float]]) -> None:
         """
-        Advance all vehicles by one time step and return the next observation.
+        Advance all vehicles by one time step.
 
         actions: Steering rate and acceleration of every driven vehicle.
         """
@@ -159,8 +166,6 @@ class SimulationCore:
         self._time_step += 1
         self._termination_status = self._check_termination()
 
-        return self._observe()
-
     @property
     def metrics(self) -> dict[str, float]:
         """
@@ -170,7 +175,7 @@ class SimulationCore:
         if not self._is_ego_on_a_lane():
             return {"dhw": math.inf, "thw": math.inf, "ttc": math.inf}
 
-        situation = TrafficSituation.perceive(self._observe(), EGO_ID)
+        situation = TrafficSituation.perceive(self.observation, EGO_ID)
 
         return {"dhw": situation.dhw, "thw": situation.thw, "ttc": situation.ttc}
 
@@ -202,18 +207,6 @@ class SimulationCore:
             _to_vehicle_state(initial_state, parameters),
             self._dt,
             parameters,
-        )
-
-    def _observe(self) -> Observation:
-        return Observation(
-            dt=self._dt,
-            road=self._lanelet_network_wrapper,
-            vehicles=MappingProxyType(
-                {
-                    vehicle_id: vehicle.state
-                    for vehicle_id, vehicle in self._vehicles.items()
-                }
-            ),
         )
 
     def _is_ego_on_a_lane(self) -> bool:

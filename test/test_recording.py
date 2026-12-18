@@ -5,6 +5,7 @@ import pytest
 
 from simple_simulation.recording import Recorder, VideoFile
 from simple_simulation.simulation_core import SimulationCore
+from simple_simulation.vehicle import EGO_ID
 
 SCENARIO = Path(__file__).parent / "test_data" / "challenger_a" / "a2.json"
 
@@ -15,23 +16,21 @@ def core() -> SimulationCore:
 
 
 def test_scene(core: SimulationCore):
-    core.step({"ego": (0.0, 0.0)})
+    core.step({EGO_ID: (0.0, 0.0)})
 
     scene = core.scene
 
     assert scene.time_step == 1
-    assert set(scene.vehicles) == {"ego", 0}
+    assert set(scene.vehicles) == {EGO_ID, 0}
     assert scene.termination_reason is None
 
 
-def test_reset_starts_over(core: SimulationCore):
-    start = core.scene
-    core.step({"ego": (0.0, 0.0)})
+def test_scene_and_observation_show_the_same_vehicles(core: SimulationCore):
+    start = core.observation
+    core.step({EGO_ID: (0.0, 0.0)})
 
-    core.reset()
-
-    assert core.time_step == 0
-    assert core.scene.vehicles == start.vehicles
+    assert core.scene.vehicles == core.observation.vehicles
+    assert core.observation.vehicles != start.vehicles
 
 
 def test_video_has_one_image_per_scene(core: SimulationCore, tmp_path: Path):
@@ -40,7 +39,7 @@ def test_video_has_one_image_per_scene(core: SimulationCore, tmp_path: Path):
     with VideoFile(path) as video:
         for _ in range(3):
             video.record(core.scene)
-            core.step({"ego": (0.0, 0.0)})
+            core.step({EGO_ID: (0.0, 0.0)})
 
     capture = cv2.VideoCapture(str(path))
     images = []

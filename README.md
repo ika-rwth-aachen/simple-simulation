@@ -204,6 +204,7 @@ Version 2.0.0 follows 1.1.0. It changes the requirements, the way a run is start
 
 * `simulate()` and `simulate_batch()` replace `SingleSimulationManager` and `MultiSimulationManager`. They return a `SimulationResult`, see [Use](#use).
 * Scenario, recorder and number of workers are arguments now. Results are stored with `result.save()` and `result.plot()`.
+* To step through a run yourself, create a `SimulationCore(scenario, configuration)`. One instance is one run, starting at time step 0: `reset()`, `observation_list` and `action_list` are gone. `core.observation` is the observation of the current time step, the first one right after creation. `core.step(actions)` takes the steering rate and acceleration of every driven vehicle by its id and returns nothing. The run is over when `core.termination_status.reason` is not `None`.
 * A run that starts next to the road ends at time step 0 with `off_road`. An object vehicle that follows its trajectory has to exist from the start to the end of the run, otherwise the run raises a `ValueError`.
 
 ### Configuration
