@@ -1,25 +1,26 @@
-from dataclasses import dataclass, field, asdict
+from __future__ import annotations
+
+from dataclasses import dataclass
 
 
 @dataclass
 class TerminationStatus:
-    is_offroad: bool = field(default=False)
-    is_collision: bool = field(default=False)
-    is_time_out: bool = field(default=False)
-    is_goal_reached: bool = field(default=False)
-    is_standstill: bool = field(default=False)
+    """
+    Which reasons to end the run apply.
+    """
 
-    collision_obj_id: int = field(default=None)
+    off_road: bool = False
+    collision: bool = False
+    timeout: bool = False
+    goal_reached: bool = False
+    standstill: bool = False
 
-    def asdict(self) -> dict:
-        return asdict(self)
+    collision_vehicle_id: int | None = None
 
-    def is_terminated(self) -> bool:
-        termination_factors = (
-            self.is_offroad,
-            self.is_collision,
-            self.is_time_out,
-            self.is_goal_reached,
-            self.is_standstill,
-        )
-        return any(termination_factors)
+    @property
+    def reason(self) -> str | None:
+        """
+        The reason that counts: the first one that applies in this order.
+        """
+        reasons = ("off_road", "collision", "timeout", "goal_reached", "standstill")
+        return next((name for name in reasons if getattr(self, name)), None)

@@ -1,9 +1,10 @@
-from loguru import logger
 from pathlib import Path
+
+from loguru import logger
 from simple_scenario import Scenario
 from tqdm import tqdm
 
-from simple_simulation.simulation_manager import SingleSimulationManager
+from simple_simulation import VideoFile, simulate
 
 
 def main() -> None:
@@ -16,10 +17,8 @@ def main() -> None:
         scenario = Scenario.from_x(scenario_file)
         scenario.render_gif(scenario_dir)
 
-        sim_manager = SingleSimulationManager(
-            scenario, result_dir=scenario_dir, save_video=True
-        )
-        sim_manager.simulate()
+        video_file = scenario_dir / "videos" / f"{scenario.id}.mp4"
+        simulate(scenario, recorder=VideoFile(video_file))
 
     logger.info("Simulation run videos saved to 'examples/videos/' directory")
 
