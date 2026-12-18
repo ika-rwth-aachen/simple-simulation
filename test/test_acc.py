@@ -19,7 +19,7 @@ def test_drives_at_the_speed_limit_without_a_lead():
 
 @pytest.mark.parametrize(("left_v", "velocity"), [(22.0, 22.0), (35.0, 30.0)])
 def test_does_not_undertake(left_v: float, velocity: float):
-    left_lead = Neighbour("left", 50.0, left_v)
+    left_lead = Neighbour(1, 50.0, left_v)
 
     target = AdaptiveCruiseControl().update(
         situation(25.0, left_lead=left_lead), SPEED_LIMIT
@@ -29,7 +29,7 @@ def test_does_not_undertake(left_v: float, velocity: float):
 
 
 def test_keeps_the_timegap_to_a_slower_lead_from_the_start():
-    lead = Neighbour("lead", 100.0, 20.0)
+    lead = Neighbour(1, 100.0, 20.0)
 
     target = AdaptiveCruiseControl().update(situation(25.0, lead=lead), SPEED_LIMIT)
 
@@ -37,7 +37,7 @@ def test_keeps_the_timegap_to_a_slower_lead_from_the_start():
 
 
 def test_lets_a_faster_lead_go():
-    lead = Neighbour("lead", 100.0, 35.0)
+    lead = Neighbour(1, 100.0, 35.0)
 
     target = AdaptiveCruiseControl().update(situation(25.0, lead=lead), SPEED_LIMIT)
 
@@ -53,7 +53,7 @@ def test_new_lead_counts_if_the_ego_is_too_close_and_too_fast(
 ):
     acc = AdaptiveCruiseControl()
     acc.update(situation(ego_v), SPEED_LIMIT)
-    lead = Neighbour("lead", gap, 20.0)
+    lead = Neighbour(1, gap, 20.0)
 
     target = acc.update(situation(ego_v, lead=lead), SPEED_LIMIT)
 

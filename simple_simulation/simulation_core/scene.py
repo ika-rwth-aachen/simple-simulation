@@ -7,9 +7,7 @@ if TYPE_CHECKING:
     from commonroad.geometry.shape import Rectangle
     from commonroad.scenario.lanelet import LaneletNetwork
 
-    from simple_simulation.vehicle import VehicleId
-
-    from .vehicle_state import VehicleState
+    from simple_simulation.vehicle import VehicleId, VehicleState
 
 
 @dataclass(frozen=True)

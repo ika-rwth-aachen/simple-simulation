@@ -5,8 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
 if TYPE_CHECKING:
-    from simple_scenario import LaneletNetworkWrapper
-
+    from .observation import Observation
     from .vehicle import VehicleId
 
 
@@ -44,9 +43,8 @@ class TrafficSituation:
     @classmethod
     def perceive(
         cls,
-        observation: dict,
+        observation: Observation,
         vehicle_id: VehicleId,
-        road: LaneletNetworkWrapper,
         previous: Self | None = None,
     ) -> Self:
         """
@@ -54,22 +52,30 @@ class TrafficSituation:
         previous: The situation one time step ago. Needed for the acceleration of the
             lead vehicle.
         """
-        # The road adds entries to the vehicles, hence the copies
+        road = observation.road
+        # find_surrounding_vehicles() of simple-scenario only takes the vehicles as
+        # dicts with x and y. It adds the lanelet id to these dicts and returns the
+        # dicts that it found. This is the only place that converts the vehicles, and
+        # the dicts are new ones, so the observation stays unchanged. They carry the
+        # id to find the vehicle again.
         others = {
-            other_id: vehicle | {"id": other_id}
-            for other_id, vehicle in observation["dynamic_objects"].items()
+            other_id: {"x": other.x, "y": other.y, "id": other_id}
+            for other_id, other in observation.vehicles.items()
+            if other_id != vehicle_id
         }
-        ego = others.pop(vehicle_id)
-        ego_s, _ = road.from_cart_to_ref_frenet(ego["x"], ego["y"])
+        ego = observation.vehicles[vehicle_id]
+        ego_s, _ = road.from_cart_to_ref_frenet(ego.x, ego.y)
 
-        def to_neighbour(vehicle: dict | None) -> Neighbour | None:
-            if vehicle is None:
+        def to_neighbour(found: dict | None) -> Neighbour | None:
+            if found is None:
                 return None
-            s, _ = road.from_cart_to_ref_frenet(vehicle["x"], vehicle["y"])
-            gap = abs(s - ego_s) - (vehicle["length"] + ego["length"]) / 2
-            return Neighbour(vehicle["id"], gap, vehicle["v"])
+            other_id = found["id"]
+            other = observation.vehicles[other_id]
+            s, _ = road.from_cart_to_ref_frenet(other.x, other.y)
+            gap = abs(s - ego_s) - (other.length + ego.length) / 2
+            return Neighbour(other_id, gap, other.v)
 
-        surrounding = road.find_surrounding_vehicles(ego["x"], ego["y"], others)
+        surrounding = road.find_surrounding_vehicles(ego.x, ego.y, others)
         lead = to_neighbour(surrounding.lead)
 
         lead_a = 0.0
@@ -79,11 +85,11 @@ class TrafficSituation:
             and previous.lead is not None
             and previous.lead.vehicle_id == lead.vehicle_id
         ):
-            lead_a = (lead.v - previous.lead.v) / observation["general"]["dt"]
+            lead_a = (lead.v - previous.lead.v) / observation.dt
 
         return cls(
-            ego_v=ego["v"],
-            lanelet_id=road.find_lanelet_id_by_position(ego["x"], ego["y"]),
+            ego_v=ego.v,
+            lanelet_id=road.find_lanelet_id_by_position(ego.x, ego.y),
             lead=lead,
             lead_a=lead_a,
             left_lead=to_neighbour(surrounding.left_lead),

@@ -31,7 +31,11 @@ Turns steering rate and acceleration into the next vehicle state.
 _Avoid_: Simulator, physics
 
 **Observation**:
-What a **Pilot** gets to see at one time step: the road and the state of all vehicles.
+What a **Pilot** gets to see at one time step: the length of the time step, the road and the **Vehicle state** of all vehicles.
+_Avoid_: Dynamic objects
+
+**Vehicle state**:
+What can be observed of a vehicle at one time step: **Position**, steering angle, velocity, heading and dimensions.
 
 **Position**:
 Where the center of a vehicle is. Scenario, **Observation** and results all use it.

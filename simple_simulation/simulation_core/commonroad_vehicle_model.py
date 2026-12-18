@@ -11,9 +11,7 @@ from vehiclemodels.init_mb import init_mb
 from .vehicle_dynamics_object import VehicleDynamicsObject
 
 if TYPE_CHECKING:
-    from simple_simulation.vehicle import VehicleParameters
-
-    from .vehicle_state import VehicleState
+    from simple_simulation.vehicle import VehicleParameters, VehicleState
 
 
 class CommonRoadVehicleModel(VehicleDynamicsObject):

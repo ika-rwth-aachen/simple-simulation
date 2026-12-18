@@ -2,14 +2,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
-from simple_scenario import LaneletNetworkWrapper
+from simple_scenario import LaneletNetworkWrapper, Scenario
 
 from simple_simulation.pilots.acc import LongitudinalTarget
 from simple_simulation.pilots.lane_change import LaneChangeAssist
 from simple_simulation.pilots.lane_keeping import follow_lane
-from simple_simulation.simulation_core import SimulationCore
 from simple_simulation.traffic_situation import Neighbour, TrafficSituation
+from simple_simulation.vehicle import VehicleState
 
 DATA_DIR = Path(__file__).parent / "test_data"
 DT = 0.1
@@ -19,13 +18,13 @@ N_STEPS = 15
 RIGHT, LEFT = 1000, 1001
 LANE_Y = {RIGHT: -5.625, LEFT: -1.875}
 
-SLOW_LEAD = Neighbour("lead", 40.0, 18.0)
+SLOW_LEAD = Neighbour(1, 40.0, 18.0)
 
 
 @pytest.fixture(scope="module")
 def road() -> LaneletNetworkWrapper:
-    core = SimulationCore(DATA_DIR / "challenger_a" / "a2.json")
-    return LaneletNetworkWrapper(core.reset()["road"]["lanelet_map"])
+    scenario = Scenario.from_x(DATA_DIR / "challenger_a" / "a2.json")
+    return scenario.get_cr_interface().lanelet_network_wrapper
 
 
 class Ego:
@@ -48,7 +47,9 @@ class Ego:
         """Return whether the ego is changing the lane."""
         path = self._assist.update(
             self._road,
-            {"x": self.x, "y": self.y, "v": self.v},
+            VehicleState(
+                self.x, self.y, delta=0.0, v=self.v, theta=0.0, length=4.5, width=1.8
+            ),
             TrafficSituation(
                 ego_v=self.v,
                 lanelet_id=self._road.find_lanelet_id_by_position(self.x, self.y),
@@ -93,7 +94,7 @@ def test_goes_back_to_the_right(road: LaneletNetworkWrapper):
     [
         {"velocity": 30.0},  # Nobody is in the way
         {"velocity": 22.0, "lead": SLOW_LEAD},  # Almost as fast as wanted
-        {"velocity": 30.0, "lead": Neighbour("lead", 90.0, 18.0)},  # Far away
+        {"velocity": 30.0, "lead": Neighbour(1, 90.0, 18.0)},  # Far away
     ],
 )
 def test_stays_without_a_reason(road: LaneletNetworkWrapper, case: dict):
@@ -105,7 +106,7 @@ def test_stays_at_low_velocities(road: LaneletNetworkWrapper):
 
 
 def test_does_not_undertake(road: LaneletNetworkWrapper):
-    assert not Ego(road, LEFT, v=30.0).step(lead=Neighbour("lead", 60.0, 28.0))
+    assert not Ego(road, LEFT, v=30.0).step(lead=Neighbour(1, 60.0, 28.0))
 
 
 @pytest.mark.parametrize("side", ["left", "right"])
@@ -129,7 +130,7 @@ def test_needs_a_free_lane(
     v: float,
     is_free: bool,
 ):
-    neighbour = {f"{side}_{position}": Neighbour("other", gap, v)}
+    neighbour = {f"{side}_{position}": Neighbour(2, gap, v)}
 
     if side == "left":
         is_changing = Ego(road, RIGHT, v=25.0).step(lead=SLOW_LEAD, **neighbour)

@@ -10,7 +10,7 @@ import numpy as np
 if TYPE_CHECKING:
     import casadi.tools as castools
 
-    from simple_simulation.vehicle import VehicleParameters
+    from simple_simulation.vehicle import VehicleParameters, VehicleState
 
     from .acc import LongitudinalTarget
     from .lane_keeping import ReferencePath
@@ -76,12 +76,12 @@ class MpcController:
         self._mpc = self._create_mpc()
 
     def make_step(
-        self, ego: dict, path: ReferencePath, target: LongitudinalTarget
+        self, ego: VehicleState, path: ReferencePath, target: LongitudinalTarget
     ) -> tuple[float, float]:
         """
         Return the steering rate and the acceleration for the next time step.
 
-        ego: State of the ego with x, y (its center), delta, v and theta.
+        ego: State of the vehicle to control.
         path: One point per time step of the horizon.
         """
         gap, lead_v = NO_LEAD, NO_LEAD
@@ -100,11 +100,11 @@ class MpcController:
         rear_axle = self._vehicle.rear_axle
         state = np.array(
             [
-                ego["x"] - rear_axle * np.cos(ego["theta"]),
-                ego["y"] - rear_axle * np.sin(ego["theta"]),
-                ego["delta"],
-                ego["v"],
-                ego["theta"],
+                ego.x - rear_axle * np.cos(ego.theta),
+                ego.y - rear_axle * np.sin(ego.theta),
+                ego.delta,
+                ego.v,
+                ego.theta,
                 gap,
             ]
         ).reshape(-1, 1)

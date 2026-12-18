@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 from commonroad.geometry.shape import Rectangle
 
-from .vehicle_state import VehicleState
+from simple_simulation.vehicle import VehicleState
 
 
 class VehicleDynamicsObject(ABC):

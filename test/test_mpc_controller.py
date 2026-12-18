@@ -6,7 +6,7 @@ from simple_simulation.pilots.acc import LongitudinalTarget
 from simple_simulation.pilots.lane_keeping import ReferencePath
 from simple_simulation.pilots.mpc_controller import CostWeights, MpcController
 from simple_simulation.traffic_situation import Neighbour
-from simple_simulation.vehicle import VehicleParameters
+from simple_simulation.vehicle import VehicleParameters, VehicleState
 
 DT = 0.1
 N = MpcController.N_HORIZON
@@ -18,14 +18,14 @@ VEHICLE = VehicleParameters(
     rear_axle=1.4,
 )
 
-EGO = {"x": 0.0, "y": 0.0, "delta": 0.0, "v": 20.0, "theta": 0.02}
+EGO = VehicleState(x=0.0, y=0.0, delta=0.0, v=20.0, theta=0.02, length=4.5, width=1.6)
 # 1 m left of the ego
 PATH = ReferencePath(
     points=np.column_stack((2.0 * np.arange(1, N + 1), np.ones(N))),
     headings=np.zeros(N),
 )
 FREE = LongitudinalTarget(velocity=25.0, lead=None)
-BEHIND_LEAD = LongitudinalTarget(velocity=25.0, lead=Neighbour("lead", 30.0, 15.0))
+BEHIND_LEAD = LongitudinalTarget(velocity=25.0, lead=Neighbour(1, 30.0, 15.0))
 
 
 def control(
@@ -46,7 +46,7 @@ def test_steers_to_the_path_and_accelerates_to_the_velocity():
 
 def test_brakes_behind_a_close_lead():
     _, (_, a) = control(
-        LongitudinalTarget(velocity=25.0, lead=Neighbour("lead", 15.0, 15.0))
+        LongitudinalTarget(velocity=25.0, lead=Neighbour(1, 15.0, 15.0))
     )
 
     assert a < 0

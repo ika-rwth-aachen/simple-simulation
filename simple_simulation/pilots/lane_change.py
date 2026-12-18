@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from simple_scenario import LaneletNetworkWrapper
 
     from simple_simulation.traffic_situation import Neighbour, TrafficSituation
+    from simple_simulation.vehicle import VehicleState
 
     from .acc import LongitudinalTarget
 
@@ -53,7 +54,7 @@ class LaneChangeAssist:
     def update(
         self,
         road: LaneletNetworkWrapper,
-        ego: dict,
+        ego: VehicleState,
         situation: TrafficSituation,
         target: LongitudinalTarget,
         is_allowed: bool,
@@ -151,19 +152,19 @@ class LaneChangeAssist:
         return True
 
     def _is_road_long_enough(
-        self, road: LaneletNetworkWrapper, ego: dict, target_lanelet_id: int
+        self, road: LaneletNetworkWrapper, ego: VehicleState, target_lanelet_id: int
     ) -> bool:
-        s, _ = road.from_cart_to_llt_frenet(target_lanelet_id, ego["x"], ego["y"])
-        return s + ego["v"] * self.DURATION <= lane_length(road, target_lanelet_id)
+        s, _ = road.from_cart_to_llt_frenet(target_lanelet_id, ego.x, ego.y)
+        return s + ego.v * self.DURATION <= lane_length(road, target_lanelet_id)
 
     def _plan(
-        self, road: LaneletNetworkWrapper, ego: dict, lanelet_id: int
+        self, road: LaneletNetworkWrapper, ego: VehicleState, lanelet_id: int
     ) -> ReferencePath:
         """
         Keep the velocity and change the lateral position with a 5th order polynomial.
         """
-        start_s, _ = road.from_cart_to_ref_frenet(ego["x"], ego["y"])
-        end_s = start_s + ego["v"] * self.DURATION
+        start_s, _ = road.from_cart_to_ref_frenet(ego.x, ego.y)
+        end_s = start_s + ego.v * self.DURATION
 
         def lateral_position(llt_id: int, s: float) -> float:
             x, y = road.from_llt_frenet_to_cart(llt_id, s, 0.0)
@@ -179,7 +180,7 @@ class LaneChangeAssist:
 
         points = road.point_array_from_ref_frenet_to_cart(
             np.column_stack(
-                (start_s + ego["v"] * time, start_t + (end_t - start_t) * share)
+                (start_s + ego.v * time, start_t + (end_t - start_t) * share)
             )
         )
         dx, dy = np.diff(points, axis=0).T
@@ -188,10 +189,10 @@ class LaneChangeAssist:
         return ReferencePath(points, np.concatenate((headings[:1], headings)))
 
     def _get_remaining_path(
-        self, road: LaneletNetworkWrapper, ego: dict, velocity: float
+        self, road: LaneletNetworkWrapper, ego: VehicleState, velocity: float
     ) -> ReferencePath | None:
         lanelet_id = self._target_lanelet_id
-        ego_s, _ = road.from_cart_to_llt_frenet(lanelet_id, ego["x"], ego["y"])
+        ego_s, _ = road.from_cart_to_llt_frenet(lanelet_id, ego.x, ego.y)
         path_s = road.point_array_from_cart_to_llt_frenet(
             lanelet_id, self._path.points
         )[:, 0]

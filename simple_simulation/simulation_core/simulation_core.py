@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -10,14 +10,14 @@ from commonroad_dc.boundary import boundary
 from simple_scenario import Scenario
 
 from simple_simulation.configuration import TRAJECTORY_MODEL, Configuration
+from simple_simulation.observation import Observation
 from simple_simulation.traffic_situation import TrafficSituation
-from simple_simulation.vehicle import EGO_ID, VehicleParameters
+from simple_simulation.vehicle import EGO_ID, VehicleParameters, VehicleState
 
 from .commonroad_vehicle_model import CommonRoadVehicleModel
 from .scene import Scene
 from .termination_status import TerminationStatus
 from .trajectory_vehicle_model import TrajectoryVehicleModel
-from .vehicle_state import VehicleState
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -127,7 +127,7 @@ class SimulationCore:
             termination_reason=self._termination_status.reason,
         )
 
-    def reset(self) -> dict:
+    def reset(self) -> Observation:
         """
         Go back to time step 0 and return the first observation.
         """
@@ -142,7 +142,7 @@ class SimulationCore:
 
         return self._observe()
 
-    def step(self, actions: dict[VehicleId, tuple[float, float]]) -> dict:
+    def step(self, actions: dict[VehicleId, tuple[float, float]]) -> Observation:
         """
         Advance all vehicles by one time step and return the next observation.
 
@@ -170,9 +170,7 @@ class SimulationCore:
         if not self._is_ego_on_a_lane():
             return {"dhw": math.inf, "thw": math.inf, "ttc": math.inf}
 
-        situation = TrafficSituation.perceive(
-            self._observe(), EGO_ID, self._lanelet_network_wrapper
-        )
+        situation = TrafficSituation.perceive(self._observe(), EGO_ID)
 
         return {"dhw": situation.dhw, "thw": situation.thw, "ttc": situation.ttc}
 
@@ -206,15 +204,17 @@ class SimulationCore:
             parameters,
         )
 
-    def _observe(self) -> dict:
-        return {
-            "general": {"dt": self._dt},
-            "road": {"lanelet_map": self._scenario.lanelet_network},
-            "dynamic_objects": {
-                vehicle_id: asdict(vehicle.state)
-                for vehicle_id, vehicle in self._vehicles.items()
-            },
-        }
+    def _observe(self) -> Observation:
+        return Observation(
+            dt=self._dt,
+            road=self._lanelet_network_wrapper,
+            vehicles=MappingProxyType(
+                {
+                    vehicle_id: vehicle.state
+                    for vehicle_id, vehicle in self._vehicles.items()
+                }
+            ),
+        )
 
     def _is_ego_on_a_lane(self) -> bool:
         """

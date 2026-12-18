@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import numpy as np
 
+    from simple_simulation.observation import Observation
     from simple_simulation.vehicle import VehicleId, VehicleParameters
 
 
@@ -33,7 +34,8 @@ class Pilot(ABC):
         return {}
 
     @abstractmethod
-    def step(self, observation: dict) -> tuple[float, float]:
+    def step(self, observation: Observation) -> tuple[float, float]:
         """
-        Decide on the steering rate (rad/s) and the acceleration (m/s^2).
+        Decide on the steering rate (rad/s) and the acceleration (m/s^2). Called once
+        per time step with what the pilot sees in it, starting with time step 0.
         """

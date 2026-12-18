@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from .vehicle_dynamics_object import VehicleDynamicsObject
 
 if TYPE_CHECKING:
-    from .vehicle_state import VehicleState
+    from simple_simulation.vehicle import VehicleState
 
 
 class TrajectoryVehicleModel(VehicleDynamicsObject):

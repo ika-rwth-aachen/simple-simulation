@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import multiprocessing as mp
 from contextlib import nullcontext
+from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 from time import perf_counter
@@ -63,7 +64,7 @@ def simulate(
                 for vehicle_id, pilot in pilots.items()
             }
             ego_states.append(
-                observation["dynamic_objects"][EGO_ID] | {"action": actions[EGO_ID]}
+                asdict(observation.vehicles[EGO_ID]) | {"action": actions[EGO_ID]}
             )
 
             observation = core.step(actions)

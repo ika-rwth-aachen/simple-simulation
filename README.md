@@ -217,6 +217,26 @@ Version 2.0.0 follows 1.1.0. It changes the requirements, the way a run is start
 
 * Pilots get the parameters and the id of the vehicle they drive: `Pilot(dt, vehicle, vehicle_id)`. The id has no default. It is `EGO_ID` for the ego and the `vehicle_id` from the scenario for an object vehicle (type `VehicleId`, both in `simple_simulation.vehicle`).
 * A pilot implements `step(observation)` and returns steering rate and acceleration. `predict()`, `state_list` and `action_list` are gone, recorded values are returned by the property `monitoring`.
+* The observation is an immutable `Observation` (in `simple_simulation.observation`) instead of a nested dict:
+
+  | 1.x | 2.0.0 |
+  |---|---|
+  | `observation["general"]["dt"]` | `observation.dt` |
+  | `observation["road"]["lanelet_map"]` | `observation.road`, a `LaneletNetworkWrapper` of simple-scenario around the lanelet network |
+  | `observation["dynamic_objects"]["ego"]["x"]` | `observation.vehicles[EGO_ID].x` |
+
+  `observation.vehicles` maps the id of every vehicle, including the driven one, to its `VehicleState` (in `simple_simulation.vehicle`) with `x`, `y` (the center of the vehicle), `delta`, `v`, `theta`, `length` and `width`. It moved there from `simple_simulation.simulation_core.vehicle_state`.
+
+  ```python
+  from simple_simulation.observation import Observation
+  from simple_simulation.pilots import Pilot
+
+
+  class SlowDown(Pilot):
+      def step(self, observation: Observation) -> tuple[float, float]:
+          vehicle = observation.vehicles[self._vehicle_id]
+          return 0.0, (-1.0 if vehicle.v > 10.0 else 0.0)
+  ```
 * A new pilot is added to `PILOTS` in `pilots/__init__.py` to be selectable in the configuration.
 
 ### Results and driving behaviour
@@ -236,8 +256,9 @@ The `simple_simulation` package consists of the following modules:
 * `configuration.py`: Reads and checks the configuration.
 * `result.py`, `monitor_plots.py`: The result of a run and its plots.
 * `simulation_core/`: Moves the vehicles from one time step to the next and decides when a run ends, using [CommonRoad vehicle models](https://gitlab.lrz.de/tum-cps/commonroad-vehicle-models).
+* `observation.py`: What a pilot gets to see at one time step.
 * `traffic_situation.py`: The vehicles around one vehicle and the distances to them.
-* `vehicle.py`: The ids of the vehicles (`VehicleId`, `EGO_ID`) and the dimensions and dynamics parameters of the vehicle types.
+* `vehicle.py`: The ids of the vehicles (`VehicleId`, `EGO_ID`), their states and the dimensions and dynamics parameters of the vehicle types.
 * `pilots/`: A pilot decides on steering rate and acceleration of exactly one vehicle. The `highway_pilot` combines adaptive cruise control (`acc.py`), emergency braking (`aeb.py`), `lane_change.py` and `lane_keeping.py` with a model predictive controller. Its logic is roughly based on that of the [l3pilot-aeb-adf](https://github.com/l3pilot/l3pilot-aeb-adf).
 * `recording/`: Shows or stores a run.
 
